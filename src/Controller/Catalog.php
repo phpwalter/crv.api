@@ -55,7 +55,7 @@ final class Catalog
         [$limit, $offset] = self::page($q);
         $total = count($shows);
         $page = array_map(self::showSummary(...), array_slice($shows, $offset, $limit));
-        return Respond::data($res, $page, meta: ['total' => $total, 'limit' => $limit, 'offset' => $offset]);
+        return Respond::data($res, $page, meta: self::pageMeta($total, $limit, $offset));
     }
 
     public function show(Request $req, Response $res, array $args): Response
@@ -66,6 +66,39 @@ final class Catalog
             throw ApiError::notFound("Show \"{$slug}\"");
         }
         return Respond::data($res, $show);
+    }
+
+    /** GET /v1/shows/{slug}/episodes?sort=number|title|released&order=asc|desc&limit=&offset= */
+    public function showEpisodes(Request $req, Response $res, array $args): Response
+    {
+        $slug = self::slug($args['slug']);
+        $q = $req->getQueryParams();
+        $sort = (string) ($q['sort'] ?? 'number');
+        $order = strtolower((string) ($q['order'] ?? 'asc'));
+        if (!in_array($order, ['asc', 'desc'], true)) {
+            throw ApiError::badRequest('order must be asc or desc');
+        }
+        [$limit, $offset] = self::page($q);
+        $rows = $this->db->rows('api.show_episodes', [$slug, $sort, $order === 'desc' ? 'true' : 'false', $limit, $offset]);
+        $total = $rows ? (int) $rows[0]['total'] : count($this->db->rows('api.show_episodes', [$slug, $sort, 'false', 1, 0]));
+        $episodes = array_map(static function (array $e): array {
+            $id = $e['episode_id'];
+            unset($e['episode_id'], $e['total']);
+            return ['id' => $id] + $e;
+        }, $rows);
+        return Respond::data($res, $episodes, meta: self::pageMeta($total, $limit, $offset) + ['sort' => $sort, 'order' => $order]);
+    }
+
+    /** GET /v1/shows/{slug}/characters */
+    public function showCharacters(Request $req, Response $res, array $args): Response
+    {
+        $slug = self::slug($args['slug']);
+        $show = $this->db->json('api.show_detail_by_slug', [$slug]);
+        if ($show === null) {
+            throw ApiError::notFound("Show \"{$slug}\"");
+        }
+        $chars = $show['characters'] ?? [];
+        return Respond::data($res, $chars, meta: ['show' => $slug, 'total' => count($chars)]);
     }
 
     /** GET /v1/shows/{slug}/aired/{date}: what the show broadcast that day. */
@@ -102,9 +135,52 @@ final class Catalog
         return Respond::data($res, $chars, meta: ['total' => count($chars)]);
     }
 
+    /** GET /v1/people/{id or slug} */
     public function person(Request $req, Response $res, array $args): Response
     {
-        return $this->byId($res, 'api.person_detail_by_id', $args['id'], 'Person');
+        $key = (string) $args['key'];
+        if (ctype_digit($key)) {
+            return $this->byId($res, 'api.person_detail_by_id', $key, 'Person');
+        }
+        $slug = self::slug($key);
+        $person = $this->db->json('api.person_detail_by_slug', [$slug]);
+        if ($person === null) {
+            throw ApiError::notFound("Person \"{$slug}\"");
+        }
+        return Respond::data($res, $person);
+    }
+
+    /** GET /v1/people?limit=&offset= : every person by sort name. */
+    public function people(Request $req, Response $res): Response
+    {
+        [$limit, $offset] = self::page($req->getQueryParams());
+        $rows = $this->db->rows('api.list_people', [$limit, $offset]);
+        $total = $rows ? (int) $rows[0]['total'] : $this->countPeople();
+        $people = array_map(static fn ($p) => [
+            'id' => $p['person_id'],
+            'slug' => $p['slug'],
+            'name' => $p['full_name'],
+            'sort_name' => $p['sort_name'],
+            'folder' => $p['folder_name'],
+            'born' => $p['born'] === null ? null : ['date' => $p['born'], 'precision' => $p['born_precision']],
+            'died' => $p['died'] === null ? null : ['date' => $p['died'], 'precision' => $p['died_precision']],
+            'portrait' => $p['portrait_file'],
+            'credits' => $p['credits'],
+            'modified_at' => $p['modified_at'],
+        ], $rows);
+        return Respond::data($res, $people, meta: self::pageMeta($total, $limit, $offset));
+    }
+
+    private function countPeople(): int
+    {
+        $row = $this->db->row('api.list_people', [1, 0]);
+        return $row ? (int) $row['total'] : 0;
+    }
+
+    /** GET /v1/stats : home-page counts. */
+    public function stats(Request $req, Response $res): Response
+    {
+        return Respond::data($res, $this->db->row('api.site_stats'));
     }
 
     public function character(Request $req, Response $res, array $args): Response
@@ -215,6 +291,17 @@ final class Catalog
             throw ApiError::badRequest('offset must be 0 or more');
         }
         return [$limit, $offset];
+    }
+
+    /** total, limit, offset and the next offset (null on the last page). */
+    private static function pageMeta(int $total, int $limit, int $offset): array
+    {
+        return [
+            'total' => $total,
+            'limit' => $limit,
+            'offset' => $offset,
+            'next_offset' => $offset + $limit < $total ? $offset + $limit : null,
+        ];
     }
 
     private static function slug(string $slug): string

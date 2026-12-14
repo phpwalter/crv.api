@@ -247,6 +247,87 @@ final class ApiTest extends TestCase
         self::assertSame(400, $this->get('/v1/search?q=abc&type=nope', $key)->getStatusCode());
     }
 
+    public function testShowEpisodesSortedAndPaged(): void
+    {
+        $key = $this->key();
+        $first = self::body($this->get('/v1/shows/boston-blackie/episodes?limit=3', $key));
+        self::assertSame([1, 2, 3], array_column($first['data'], 'episode_number'));
+        self::assertSame(3, $first['meta']['next_offset']);
+        self::assertGreaterThan(3, $first['meta']['total']);
+
+        $last = self::body($this->get('/v1/shows/boston-blackie/episodes?order=desc&limit=1', $key))['data'][0];
+        self::assertSame($first['meta']['total'], $last['episode_number']);
+
+        // Title order (first letters only: the database's collation decides punctuation).
+        $letters = array_map(
+            static fn ($t) => strtolower(preg_replace('/[^A-Za-z0-9]/', '', (string) $t)[0] ?? ''),
+            array_column(self::body($this->get('/v1/shows/escape/episodes?sort=title&limit=50', $key))['data'], 'sort_title'),
+        );
+        $sorted = $letters;
+        sort($sorted);
+        self::assertSame($sorted, $letters);
+
+        self::assertSame(404, $this->get('/v1/shows/no-such-show/episodes', $key)->getStatusCode());
+        self::assertSame(400, $this->get('/v1/shows/escape/episodes?sort=colour', $key)->getStatusCode());
+        self::assertSame(400, $this->get('/v1/shows/escape/episodes?order=up', $key)->getStatusCode());
+    }
+
+    public function testShowCharacters(): void
+    {
+        $res = $this->get('/v1/shows/boston-blackie/characters', $this->key());
+        self::assertSame(200, $res->getStatusCode());
+        self::assertIsArray(self::body($res)['data']);
+    }
+
+    public function testPeopleListAndSlugs(): void
+    {
+        $key = $this->key();
+        $page = self::body($this->get('/v1/people?limit=10&offset=0', $key));
+        self::assertCount(10, $page['data']);
+        self::assertSame(10, $page['meta']['next_offset']);
+        $p = $page['data'][0];
+        self::assertMatchesRegularExpression('/^[a-z0-9]+(-[a-z0-9]+)*$/', $p['slug']);
+
+        $bySlug = self::body($this->get('/v1/people/' . $p['slug'], $key))['data'];
+        $byId = self::body($this->get('/v1/people/' . $p['id'], $key))['data'];
+        self::assertSame($bySlug, $byId);
+        self::assertSame($p['slug'], $byId['slug']);
+
+        self::assertSame('chester-morris', self::body($this->get('/v1/people/chester-morris', $key))['data']['slug']);
+        self::assertSame(404, $this->get('/v1/people/no-such-person', $key)->getStatusCode());
+    }
+
+    public function testStats(): void
+    {
+        $s = self::body($this->get('/v1/stats', $this->key()))['data'];
+        foreach (['shows', 'episodes', 'people', 'recordings'] as $k) {
+            self::assertGreaterThan(0, $s[$k]);
+        }
+    }
+
+    public function testRebuildQueueNeedsBuildScope(): void
+    {
+        self::assertSame(403, $this->get('/v1/build/changes', $this->key(['read']))->getStatusCode());
+        self::assertSame(403, $this->get('/v1/genres', $this->key(['build']))->getStatusCode());
+
+        // Adding a person queues their page.
+        $this->db->setting('crv.user_id', (string) Config::required('ADMIN_USER_ID'), true);
+        $this->db->row('api.add_person', ['Testy', null, 'Queueperson', null, 'api test']);
+        $this->db->setting('crv.user_id', '', true);
+
+        $build = $this->key(['build']);
+        $changes = self::body($this->get('/v1/build/changes', $build))['data'];
+        self::assertNotEmpty($changes);
+        $ids = array_column($changes, 'id');
+
+        $ack = $this->app->handle((new ServerRequestFactory())->createServerRequest('POST', 'http://localhost/v1/build/changes/ack')
+            ->withHeader('X-API-Key', $build)->withHeader('Content-Type', 'application/json')
+            ->withBody((new StreamFactory())->createStream(json_encode(['ids' => $ids]))));
+        self::assertSame(200, $ack->getStatusCode());
+        self::assertSame(count($ids), self::body($ack)['data']['acknowledged']);
+        self::assertSame([], self::body($this->get('/v1/build/changes', $build))['data']);
+    }
+
     public function testUnknownEndpoint(): void
     {
         $res = $this->get('/v1/nothing-here', $this->key());

@@ -44,12 +44,17 @@ Full description: `GET /v1/openapi.json` (OpenAPI 3.1, also in `docs/`).
 | `GET /v1/genres`, `/v1/genres/{slug}` | genres; one genre with its shows |
 | `GET /v1/shows?genre=&limit=&offset=` | show summaries |
 | `GET /v1/shows/{slug}` | full show |
+| `GET /v1/shows/{slug}/episodes?sort=number\|title\|released&order=&limit=&offset=` | a show's episodes, paged |
+| `GET /v1/shows/{slug}/characters` | a show's characters |
 | `GET /v1/shows/{slug}/aired/{YYYY-MM-DD}` | what aired that day |
 | `GET /v1/episodes/{id}`, `/v1/episodes/{id}/characters` | episode; its characters |
-| `GET /v1/people/{id}`, `/v1/characters/{id}` | person; character |
+| `GET /v1/people?limit=&offset=` | everyone, by sort name |
+| `GET /v1/people/{id or slug}`, `/v1/characters/{id}` | person (`/v1/people/chester-morris`); character |
+| `GET /v1/stats` | counts for the home page |
+| `GET /v1/build/changes`, `POST /v1/build/changes/ack` | rebuild queue (`build` scope) |
 | `GET /v1/search?q=&type=show,person,episode,plot&show=` | search |
 
-Responses: `{"data": …, "meta": {…}}`; errors: `{"error": {"status": 404, "message": "…"}}`.
+Responses: `{"data": …, "meta": {…}}` (lists: `total`, `limit`, `offset`, `next_offset`); errors: `{"error": {"status": 404, "message": "…"}}`.
 
 ## Setup
 
@@ -60,7 +65,7 @@ composer serve              # http://localhost:8081/v1/health
 composer test               # runs against the local crv database; every test is rolled back
 ```
 
-Requires crv.db migration `V0004__api_keys.sql`.
+Requires crv.db migrations through `V0007__generator_reads.sql`.
 
 ## Layout
 
