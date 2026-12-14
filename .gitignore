@@ -8,3 +8,6 @@ Thumbs.db
 .vscode/
 .idea/
 .phpunit.cache/
+
+# Local mail and runtime files
+/var/

@@ -11,13 +11,23 @@
         "slim/psr7": "^1.7",
         "vlucas/phpdotenv": "^5.6"
     },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5"
+    },
     "autoload": {
         "psr-4": {
             "Crv\\Api\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Crv\\Api\\Tests\\": "tests/"
+        }
+    },
     "scripts": {
-        "serve": "php -S localhost:8081 -t public public/index.php"
+        "serve": "php -S localhost:8081 -t public public/index.php",
+        "test": "phpunit",
+        "keys": "php bin/keys.php"
     },
     "config": {
         "sort-packages": true

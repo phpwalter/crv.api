@@ -4,16 +4,32 @@ declare(strict_types=1);
 
 namespace Crv\Api;
 
+use Crv\Api\Http\ApiError;
 use InvalidArgumentException;
 use PDO;
+use PDOException;
+use PDOStatement;
 
 /**
- * Database access. The API never touches tables directly: every request goes
- * through a stored function (SELECT * FROM crv.fn(...)) or procedure (CALL crv.proc(...)).
+ * Database access. The API never touches tables: every call is a stored
+ * function in the api schema (SELECT * FROM api.fn(...) / SELECT api.fn(...)).
+ * The database login (crv_api) can't do anything else anyway.
+ *
+ * Errors raised with SQLSTATE CV400/CV404/CV409/CV429 become ApiError with
+ * that HTTP status and the database's message.
  */
 final class Database
 {
-    private ?PDO $pdo = null;
+    private int $savepoint = 0;
+
+    public function __construct(private ?PDO $pdo = null)
+    {
+    }
+
+    public static function fromConfig(): self
+    {
+        return new self();
+    }
 
     public function pdo(): PDO
     {
@@ -29,35 +45,112 @@ final class Database
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES => false,
             ]);
+            $this->pdo->exec("SET application_name = 'crv.api'");
         }
         return $this->pdo;
     }
 
-    /** Call a set-returning function and return all rows. */
-    public function select(string $function, array $args = []): array
+    /** All rows of a set-returning function. */
+    public function rows(string $function, array $args = []): array
     {
-        $stmt = $this->pdo()->prepare(sprintf('SELECT * FROM %s(%s)', $this->name($function), $this->placeholders($args)));
-        $stmt->execute(array_values($args));
-        return $stmt->fetchAll();
+        return $this->run(sprintf('SELECT * FROM %s(%s)', $this->name($function), $this->marks($args)), $args)->fetchAll();
     }
 
-    /** Call a procedure (writes). */
-    public function call(string $procedure, array $args = []): void
+    /** First row of a set-returning function, or null. */
+    public function row(string $function, array $args = []): ?array
     {
-        $stmt = $this->pdo()->prepare(sprintf('CALL %s(%s)', $this->name($procedure), $this->placeholders($args)));
-        $stmt->execute(array_values($args));
+        $row = $this->run(sprintf('SELECT * FROM %s(%s)', $this->name($function), $this->marks($args)), $args)->fetch();
+        return $row === false ? null : $row;
     }
 
-    /** Schema-qualified, validated routine name. */
+    /** Scalar result of a function. */
+    public function value(string $function, array $args = []): mixed
+    {
+        return $this->run(sprintf('SELECT %s(%s) AS v', $this->name($function), $this->marks($args)), $args)->fetchColumn();
+    }
+
+    /** jsonb result of a function, decoded (null when the function returns null). */
+    public function json(string $function, array $args = []): mixed
+    {
+        $v = $this->value($function, $args);
+        return $v === null ? null : json_decode((string) $v, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** Session setting, e.g. crv.user_id for the key CLI. */
+    public function setting(string $name, string $value, bool $local = false): void
+    {
+        $this->run('SELECT set_config(?, ?, ?)', [$name, $value, $local ? 'true' : 'false']);
+    }
+
+    /** Postgres text[] ('{a,b}') to a PHP array. Values here never contain commas or quotes. */
+    public static function pgArray(?string $value): ?array
+    {
+        if ($value === null) {
+            return null;
+        }
+        $inner = trim($value, '{}');
+        return $inner === '' ? [] : array_map(static fn ($v) => trim($v, '"'), explode(',', $inner));
+    }
+
+    /** PHP array to a Postgres text[] literal. */
+    public static function toPgArray(?array $values): ?string
+    {
+        if ($values === null) {
+            return null;
+        }
+        foreach ($values as $v) {
+            if (!preg_match('/^[A-Za-z0-9:\/._-]+$/', (string) $v)) {
+                throw new InvalidArgumentException("Unsupported array value: {$v}");
+            }
+        }
+        return '{' . implode(',', $values) . '}';
+    }
+
+    private function run(string $sql, array $args): PDOStatement
+    {
+        $pdo = $this->pdo();
+        // Inside a transaction (tests), keep one failed call from aborting the rest.
+        $sp = null;
+        if ($pdo->inTransaction()) {
+            $sp = 'sp' . (++$this->savepoint);
+            $pdo->exec("SAVEPOINT {$sp}");
+        }
+        try {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute(array_values($args));
+            if ($sp !== null) {
+                $pdo->exec("RELEASE SAVEPOINT {$sp}");
+            }
+            return $stmt;
+        } catch (PDOException $e) {
+            if ($sp !== null) {
+                $pdo->exec("ROLLBACK TO SAVEPOINT {$sp}");
+            }
+            $state = $e->errorInfo[0] ?? (string) $e->getCode();
+            if (is_string($state) && preg_match('/^CV(\d{3})$/', $state, $m)) {
+                throw new ApiError((int) $m[1], self::message($e), previous: $e);
+            }
+            throw $e;
+        }
+    }
+
+    private static function message(PDOException $e): string
+    {
+        $text = $e->errorInfo[2] ?? $e->getMessage();
+        $text = preg_replace('/^ERROR:\s+/', '', strtok((string) $text, "\n"));
+        return trim((string) $text);
+    }
+
+    /** Schema-qualified, validated routine name (api.fn). */
     private function name(string $routine): string
     {
-        if (!preg_match('/^[a-z_][a-z0-9_]*$/', $routine)) {
-            throw new InvalidArgumentException("Invalid routine name: {$routine}");
+        if (!preg_match('/^api\.[a-z_][a-z0-9_]*$/', $routine)) {
+            throw new InvalidArgumentException("Invalid routine name: {$routine} (expected api.<function>)");
         }
-        return Config::get('DB_SCHEMA', 'crv') . '.' . $routine;
+        return $routine;
     }
 
-    private function placeholders(array $args): string
+    private function marks(array $args): string
     {
         return implode(', ', array_fill(0, count($args), '?'));
     }
