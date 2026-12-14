@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Crv\Api;
 
+use Crv\Api\Controller\Build;
 use Crv\Api\Controller\Catalog;
 use Crv\Api\Controller\Keys;
 use Crv\Api\Http\ApiError;
@@ -27,10 +28,12 @@ use Throwable;
  *            POST /v1/keys, GET /v1/keys/verify
  *   read     GET  /v1/key                        the caller's own key and limits
  *            GET  /v1/genres, /v1/genres/{slug}
- *            GET  /v1/shows, /v1/shows/{slug}, /v1/shows/{slug}/aired/{date}
+ *            GET  /v1/shows, /v1/shows/{slug}, /v1/shows/{slug}/episodes, /v1/shows/{slug}/characters,
+ *                 /v1/shows/{slug}/aired/{date}
  *            GET  /v1/episodes/{id}, /v1/episodes/{id}/characters
- *            GET  /v1/people/{id}, /v1/characters/{id}
- *            GET  /v1/search
+ *            GET  /v1/people, /v1/people/{id or slug}, /v1/characters/{id}
+ *            GET  /v1/search, /v1/stats
+ *   build    GET  /v1/build/changes, POST /v1/build/changes/ack
  */
 final class App
 {
@@ -40,8 +43,10 @@ final class App
         $catalog = new Catalog($db);
         $keys = new Keys($db, $mailer);
         $read = new RequireKey($db, 'read');
+        $build = new Build($db);
+        $buildKey = new RequireKey($db, 'build');
 
-        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $rootDir) {
+        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $rootDir) {
             $v1->get('/health', fn (Request $req, Response $res) => Respond::data($res, [
                 'status' => 'ok',
                 'version' => 'v1',
@@ -61,13 +66,22 @@ final class App
                 $r->get('/genres/{slug}', [$catalog, 'genre']);
                 $r->get('/shows', [$catalog, 'shows']);
                 $r->get('/shows/{slug}', [$catalog, 'show']);
+                $r->get('/shows/{slug}/episodes', [$catalog, 'showEpisodes']);
+                $r->get('/shows/{slug}/characters', [$catalog, 'showCharacters']);
                 $r->get('/shows/{slug}/aired/{date}', [$catalog, 'aired']);
                 $r->get('/episodes/{id}', [$catalog, 'episode']);
                 $r->get('/episodes/{id}/characters', [$catalog, 'episodeCharacters']);
-                $r->get('/people/{id}', [$catalog, 'person']);
+                $r->get('/people', [$catalog, 'people']);
+                $r->get('/people/{key}', [$catalog, 'person']);
                 $r->get('/characters/{id}', [$catalog, 'character']);
                 $r->get('/search', [$catalog, 'search']);
+                $r->get('/stats', [$catalog, 'stats']);
             })->add($read);
+
+            $v1->group('/build', function (RouteCollectorProxy $r) use ($build) {
+                $r->get('/changes', [$build, 'changes']);
+                $r->post('/changes/ack', [$build, 'ack']);
+            })->add($buildKey);
         });
 
         $app->addBodyParsingMiddleware();
