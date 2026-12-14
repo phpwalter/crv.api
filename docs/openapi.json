@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Classic Radio Vault API",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "description": "Old-time radio shows, episodes, broadcasts, casts and characters.\n\nEvery data request needs an API key in the `X-API-Key` header (or `Authorization: Bearer <key>`). Request a free read-only key with `POST /v1/keys`; the key arrives by e-mail link.\n\nEach key has per-minute and per-day limits, reported in `X-RateLimit-*` headers. Over the limit you get 429 with `Retry-After`.\n\nSuccess bodies are `{\"data\": ..., \"meta\": {...}}`; errors are `{\"error\": {\"status\": 404, \"message\": \"...\"}}`."
   },
   "servers": [
@@ -205,7 +205,7 @@
     "/genres": {
       "get": {
         "summary": "Genres",
-        "description": "Every genre with its URL slug and number of shows.",
+        "description": "Every genre with its URL slug, description (intro text) and number of shows.",
         "tags": [
           "Catalog"
         ],
