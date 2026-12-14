@@ -191,6 +191,9 @@ final class ApiTest extends TestCase
         self::assertGreaterThan(0, $body['meta']['total']);
         $withShows = array_values(array_filter($body['data'], static fn ($g) => $g['show_count'] > 0));
         $g = $withShows[0];
+        self::assertArrayHasKey('description', $g);
+        $mystery = array_values(array_filter($body['data'], static fn ($x) => $x['slug'] === 'mystery'))[0];
+        self::assertNotEmpty($mystery['description']);
 
         $one = self::body($this->get('/v1/genres/' . $g['slug'], $key))['data'];
         self::assertCount($g['show_count'], $one['shows']);

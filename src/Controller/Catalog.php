@@ -256,7 +256,13 @@ final class Catalog
 
     private static function genreSummary(array $g): array
     {
-        return ['id' => $g['genre_id'], 'name' => $g['name'], 'slug' => $g['slug'], 'show_count' => $g['show_count']];
+        return [
+            'id' => $g['genre_id'],
+            'name' => $g['name'],
+            'slug' => $g['slug'],
+            'description' => $g['description'],
+            'show_count' => $g['show_count'],
+        ];
     }
 
     private static function showSummary(array $s): array
