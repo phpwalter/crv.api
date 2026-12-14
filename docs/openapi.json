@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Classic Radio Vault API",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "description": "Old-time radio shows, episodes, broadcasts, casts and characters.\n\nEvery data request needs an API key in the `X-API-Key` header (or `Authorization: Bearer <key>`). Request a free read-only key with `POST /v1/keys`; the key arrives by e-mail link.\n\nEach key has per-minute and per-day limits, reported in `X-RateLimit-*` headers. Over the limit you get 429 with `Retry-After`.\n\nSuccess bodies are `{\"data\": ..., \"meta\": {...}}`; errors are `{\"error\": {\"status\": 404, \"message\": \"...\"}}`."
   },
   "servers": [
@@ -1015,6 +1015,53 @@
             }
           }
         }
+      }
+    },
+    "/shows/{slug}/people": {
+      "get": {
+        "summary": "A show's cast and crew",
+        "description": "One entry per person and role from show and episode credits: episode count, years, characters played, portrait file. Performers first, then by number of episodes.",
+        "tags": [
+          "Catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ]
       }
     }
   },

@@ -92,6 +92,20 @@ final class Database
         return $inner === '' ? [] : array_map(static fn ($v) => trim($v, '"'), explode(',', $inner));
     }
 
+    /** Postgres text[] with quoted values (names with spaces, commas, quotes) to a PHP array. */
+    public static function pgArrayText(?string $value): ?array
+    {
+        if ($value === null) {
+            return null;
+        }
+        $inner = substr($value, 1, -1);
+        if ($inner === '') {
+            return [];
+        }
+        preg_match_all('/"((?:[^"\\\\]|\\\\.)*)"|([^,]+)/', $inner, $m, PREG_SET_ORDER);
+        return array_map(static fn ($x) => isset($x[2]) && $x[2] !== '' ? $x[2] : stripcslashes($x[1]), $m);
+    }
+
     /** PHP array to a Postgres text[] literal. */
     public static function toPgArray(?array $values): ?string
     {

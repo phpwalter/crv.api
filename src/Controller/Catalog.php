@@ -101,6 +101,26 @@ final class Catalog
         return Respond::data($res, $chars, meta: ['show' => $slug, 'total' => count($chars)]);
     }
 
+    /** GET /v1/shows/{slug}/people: cast and crew, performers first, then by episodes. */
+    public function showPeople(Request $req, Response $res, array $args): Response
+    {
+        $slug = self::slug($args['slug']);
+        $people = array_map(static fn ($p) => [
+            'id' => $p['person_id'],
+            'slug' => $p['slug'],
+            'name' => $p['full_name'],
+            'sort_name' => $p['sort_name'],
+            'folder' => $p['folder_name'],
+            'role' => ['code' => $p['role_code'], 'name' => $p['role_name'], 'performer' => $p['is_performer']],
+            'episodes' => $p['episodes'],
+            'years' => $p['first_year'] === null ? null : ['first' => $p['first_year'], 'last' => $p['last_year']],
+            'show_credit' => $p['show_credit'],
+            'characters' => Database::pgArrayText($p['characters']),
+            'portrait' => $p['portrait_file'],
+        ], $this->db->rows('api.show_people', [$slug]));
+        return Respond::data($res, $people, meta: ['show' => $slug, 'total' => count($people)]);
+    }
+
     /** GET /v1/shows/{slug}/aired/{date}: what the show broadcast that day. */
     public function aired(Request $req, Response $res, array $args): Response
     {

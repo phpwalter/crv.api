@@ -282,6 +282,25 @@ final class ApiTest extends TestCase
         self::assertIsArray(self::body($res)['data']);
     }
 
+    public function testShowPeople(): void
+    {
+        $key = $this->key();
+        $people = self::body($this->get('/v1/shows/boston-blackie/people', $key))['data'];
+        self::assertNotEmpty($people);
+        $lead = $people[0];
+        self::assertTrue($lead['role']['performer']);
+        self::assertGreaterThanOrEqual($people[1]['episodes'], $lead['episodes']);
+        self::assertContains('Boston Blackie', $lead['characters']);
+        self::assertSame(404, $this->get('/v1/shows/no-such-show/people', $key)->getStatusCode());
+    }
+
+    public function testPgArrayText(): void
+    {
+        self::assertSame(['Shorty', 'Boston Blackie', 'Mr. "X", Jr.'], \Crv\Api\Database::pgArrayText('{Shorty,"Boston Blackie","Mr. \\"X\\", Jr."}'));
+        self::assertSame([], \Crv\Api\Database::pgArrayText('{}'));
+        self::assertNull(\Crv\Api\Database::pgArrayText(null));
+    }
+
     public function testPeopleListAndSlugs(): void
     {
         $key = $this->key();
