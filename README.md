@@ -1,40 +1,81 @@
 # crv.api
 
-JSON API for the **Classic Radio Vault** (PHP 8.3, Slim 4).
-
-Used by:
-- the public pages' **live listings** (episode and cast sorting/filtering/paging), **search**, and the **audio player**
-- the **admin/curator app** (`crv.fe/admin`)
-
-The full architecture is in [crv.gen/docs/ARCHITECTURE.md](https://github.com/phpwalter/crv.gen/blob/main/docs/ARCHITECTURE.md).
+JSON API for the **Classic Radio Vault** (PHP 8.3, Slim 4): the only program that talks to the `crv` database. The site generator, the site's live features, curators and outside developers all use it the same way, with a key.
 
 ## Rules
 
-- **Stored procedures/functions only.** `Crv\Api\Database` only exposes `select()` (set-returning functions) and `call()` (procedures). There's no raw SQL against tables.
-- **Never hard-delete.** Deletes call procedures that set `is_active = false`.
-- Every write records `modified_by` as the logged-in user. Writes also queue the affected pages so `crv.gen` rebuilds them.
-- Curators may change only the shows assigned to them. The database enforces this inside the procedures, not only the API.
+- **Only this server touches the database,** and only through `api.*` functions. Its login, `crv_api`, can't read a table even if it tried.
+- **Every data request needs a key** (`X-API-Key: crv_…` or `Authorization: Bearer crv_…`).
+- **Never hard-delete.** Records are deactivated.
+- Every write records the logged-in user; writes queue the pages `crv.gen` must rebuild.
+
+## Keys
+
+| Scope | Allows | Who gets it |
+|---|---|---|
+| `read` | catalogue: genres, shows, episodes, people, characters, search | anyone, self-service |
+| `audio` | streaming recordings | issued by an admin |
+| `write` | curator and admin changes; tied to a user | issued by an admin |
+| `build` | the site generator (rebuild queue) | issued by an admin |
+
+Each key has per-minute and per-day limits (default 60 / 5,000), reported in `X-RateLimit-*` headers; over the limit the API answers **429** with `Retry-After`. A key can be limited to certain browser origins.
+
+**Self-service:** `POST /v1/keys` with `{"email", "name", "purpose"}` e-mails a link (24 h). Opening it issues a read-only key, shown once. In development the e-mail is written to `var/mail/` instead of being sent.
+
+**Admin:**
+
+```powershell
+php bin/keys.php list
+php bin/keys.php issue --name "Site generator" --scopes read,build --per-minute 600 --per-day 100000
+php bin/keys.php revoke crv_Ab3dE6gH
+```
+
+Only a SHA-256 of each key is stored; a key can't be shown again, only revoked and replaced.
+
+## Endpoints (v1)
+
+Full description: `GET /v1/openapi.json` (OpenAPI 3.1, also in `docs/`).
+
+| | |
+|---|---|
+| `GET /v1/health` | status (no key) |
+| `POST /v1/keys`, `GET /v1/keys/verify` | self-service keys (no key) |
+| `GET /v1/key` | your key's scopes and remaining limits |
+| `GET /v1/genres`, `/v1/genres/{slug}` | genres; one genre with its shows |
+| `GET /v1/shows?genre=&limit=&offset=` | show summaries |
+| `GET /v1/shows/{slug}` | full show |
+| `GET /v1/shows/{slug}/aired/{YYYY-MM-DD}` | what aired that day |
+| `GET /v1/episodes/{id}`, `/v1/episodes/{id}/characters` | episode; its characters |
+| `GET /v1/people/{id}`, `/v1/characters/{id}` | person; character |
+| `GET /v1/search?q=&type=show,person,episode,plot&show=` | search |
+
+Responses: `{"data": …, "meta": {…}}`; errors: `{"error": {"status": 404, "message": "…"}}`.
 
 ## Setup
 
 ```powershell
-git clone https://github.com/phpwalter/crv.api.git
-cd crv.api
 composer install
-copy .env.example .env      # then edit .env
-composer serve              # http://localhost:8081/api/health
+copy .env.example .env      # DB_PASSWORD for crv_api, ADMIN_USER_ID
+composer serve              # http://localhost:8081/v1/health
+composer test               # runs against the local crv database; every test is rolled back
 ```
+
+Requires crv.db migration `V0004__api_keys.sql`.
 
 ## Layout
 
 ```
-public/index.php    front controller (all requests)
-src/Config.php      .env settings
-src/Database.php    stored-procedure access
-src/Controller/     one controller per resource (shows, episodes, people, search, auth, …)
-src/Middleware/     auth, CORS, curator permissions
+public/index.php        front controller
+src/App.php             routes, middleware, JSON errors
+src/Database.php        api.* function calls only; CV4xx errors become HTTP errors
+src/Middleware/         RequireKey (scopes, rate limits), Cors
+src/Controller/         Catalog (read), Keys (self-service)
+src/Mail/               mailers (file for development)
+bin/keys.php            key administration
+docs/openapi.json       API description
+tests/                  end-to-end tests
 ```
 
 ## Audio
 
-The API returns audio URLs as `AUDIO_URL_BASE` + the recording's relative path from the database. The web server maps `AUDIO_URL_BASE` to `AUDIO_ROOT`, with range requests enabled so the player can seek. Dev and production differ only in `.env` and that one web-server mapping.
+Not served yet. The plan: `AUDIO_URL_BASE` + the recording's relative path, behind the `audio` scope, with range requests so the player can seek. Dev and production differ only in `.env`.
