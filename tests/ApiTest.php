@@ -275,6 +275,25 @@ final class ApiTest extends TestCase
         self::assertSame(400, $this->get('/v1/shows/escape/episodes?order=up', $key)->getStatusCode());
     }
 
+    public function testShowEpisodesFullDetail(): void
+    {
+        $key = $this->key();
+        $page = self::body($this->get('/v1/shows/boston-blackie/episodes?detail=full&limit=3', $key));
+        self::assertCount(3, $page['data']);
+        self::assertSame('full', $page['meta']['detail']);
+        self::assertSame(3, $page['meta']['next_offset']);
+        $first = $page['data'][0];
+        self::assertSame(1, $first['episode_number']);
+        self::assertArrayHasKey('cast', $first);
+        self::assertSame('boston-blackie', $first['show']['slug']);
+        $single = self::body($this->get('/v1/episodes/' . $first['episode_id'], $key))['data'];
+        self::assertSame($single, $first, 'same record as /v1/episodes/{id}');
+
+        self::assertSame(400, $this->get('/v1/shows/boston-blackie/episodes?detail=full&limit=501', $key)->getStatusCode());
+        self::assertSame(400, $this->get('/v1/shows/boston-blackie/episodes?detail=everything', $key)->getStatusCode());
+        self::assertSame(404, $this->get('/v1/shows/no-such-show/episodes?detail=full', $key)->getStatusCode());
+    }
+
     public function testShowCharacters(): void
     {
         $res = $this->get('/v1/shows/boston-blackie/characters', $this->key());

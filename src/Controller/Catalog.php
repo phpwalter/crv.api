@@ -68,11 +68,25 @@ final class Catalog
         return Respond::data($res, $show);
     }
 
-    /** GET /v1/shows/{slug}/episodes?sort=number|title|released&order=asc|desc&limit=&offset= */
+    /**
+     * GET /v1/shows/{slug}/episodes?sort=number|title|released&order=asc|desc&limit=&offset=
+     * With detail=full: the complete record of each episode (as /v1/episodes/{id}), by number,
+     * up to 500 per page.
+     */
     public function showEpisodes(Request $req, Response $res, array $args): Response
     {
         $slug = self::slug($args['slug']);
         $q = $req->getQueryParams();
+        if (($q['detail'] ?? '') === 'full') {
+            [$limit, $offset] = self::page($q + ['limit' => 200], 500);
+            $rows = $this->db->rows('api.show_episode_details', [$slug, $limit, $offset]);
+            $total = $rows ? (int) $rows[0]['total'] : count($this->db->rows('api.show_episode_details', [$slug, 1, 0]));
+            $episodes = array_map(static fn ($r) => json_decode((string) $r['detail'], true, 512, JSON_THROW_ON_ERROR), $rows);
+            return Respond::data($res, $episodes, meta: self::pageMeta($total, $limit, $offset) + ['detail' => 'full']);
+        }
+        if (isset($q['detail']) && $q['detail'] !== 'summary') {
+            throw ApiError::badRequest('detail must be summary or full');
+        }
         $sort = (string) ($q['sort'] ?? 'number');
         $order = strtolower((string) ($q['order'] ?? 'asc'));
         if (!in_array($order, ['asc', 'desc'], true)) {
@@ -306,12 +320,12 @@ final class Catalog
     }
 
     /** @return array{0:int,1:int} */
-    private static function page(array $q): array
+    private static function page(array $q, int $max = self::MAX_LIMIT): array
     {
         $limit = isset($q['limit']) ? filter_var($q['limit'], FILTER_VALIDATE_INT) : 100;
         $offset = isset($q['offset']) ? filter_var($q['offset'], FILTER_VALIDATE_INT) : 0;
-        if ($limit === false || $limit < 1 || $limit > self::MAX_LIMIT) {
-            throw ApiError::badRequest('limit must be 1 to ' . self::MAX_LIMIT);
+        if ($limit === false || $limit < 1 || $limit > $max) {
+            throw ApiError::badRequest('limit must be 1 to ' . $max);
         }
         if ($offset === false || $offset < 0) {
             throw ApiError::badRequest('offset must be 0 or more');

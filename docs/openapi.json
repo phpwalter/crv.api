@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Classic Radio Vault API",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Old-time radio shows, episodes, broadcasts, casts and characters.\n\nEvery data request needs an API key in the `X-API-Key` header (or `Authorization: Bearer <key>`). Request a free read-only key with `POST /v1/keys`; the key arrives by e-mail link.\n\nEach key has per-minute and per-day limits, reported in `X-RateLimit-*` headers. Over the limit you get 429 with `Retry-After`.\n\nSuccess bodies are `{\"data\": ..., \"meta\": {...}}`; errors are `{\"error\": {\"status\": 404, \"message\": \"...\"}}`."
   },
   "servers": [
@@ -650,7 +650,7 @@
     "/shows/{slug}/episodes": {
       "get": {
         "summary": "A show's episodes",
-        "description": "Sorted and paged. meta.next_offset is null on the last page.",
+        "description": "Sorted and paged. meta.next_offset is null on the last page. With detail=full, each item is the complete episode record (as /episodes/{id}), by number, up to 500 per page.",
         "tags": [
           "Catalog"
         ],
@@ -733,6 +733,18 @@
               "type": "integer",
               "minimum": 0,
               "default": 0
+            }
+          },
+          {
+            "name": "detail",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "full"
+              ],
+              "default": "summary"
             }
           }
         ]
