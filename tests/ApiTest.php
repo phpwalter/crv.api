@@ -357,17 +357,21 @@ final class ApiTest extends TestCase
         $this->db->row('api.add_person', ['Testy', null, 'Queueperson', null, 'api test']);
         $this->db->setting('crv.user_id', '', true);
 
-        $build = $this->key(['build']);
+        $build = $this->key(['build'], 600);
         $changes = self::body($this->get('/v1/build/changes', $build))['data'];
         self::assertNotEmpty($changes);
-        $ids = array_column($changes, 'id');
 
-        $ack = $this->app->handle((new ServerRequestFactory())->createServerRequest('POST', 'http://localhost/v1/build/changes/ack')
-            ->withHeader('X-API-Key', $build)->withHeader('Content-Type', 'application/json')
-            ->withBody((new StreamFactory())->createStream(json_encode(['ids' => $ids]))));
-        self::assertSame(200, $ack->getStatusCode());
-        self::assertSame(count($ids), self::body($ack)['data']['acknowledged']);
-        self::assertSame([], self::body($this->get('/v1/build/changes', $build))['data']);
+        // The queue is served a page at a time: acknowledge until it is empty.
+        for ($round = 0; $changes && $round < 100; $round++) {
+            $ids = array_column($changes, 'id');
+            $ack = $this->app->handle((new ServerRequestFactory())->createServerRequest('POST', 'http://localhost/v1/build/changes/ack')
+                ->withHeader('X-API-Key', $build)->withHeader('Content-Type', 'application/json')
+                ->withBody((new StreamFactory())->createStream(json_encode(['ids' => $ids]))));
+            self::assertSame(200, $ack->getStatusCode());
+            self::assertSame(count($ids), self::body($ack)['data']['acknowledged']);
+            $changes = self::body($this->get('/v1/build/changes', $build))['data'];
+        }
+        self::assertSame([], $changes);
     }
 
     // ---- writes: episode images ---------------------------------------------
