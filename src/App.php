@@ -6,6 +6,7 @@ namespace Crv\Api;
 
 use Crv\Api\Controller\Build;
 use Crv\Api\Controller\Catalog;
+use Crv\Api\Controller\EpisodeImages;
 use Crv\Api\Controller\Keys;
 use Crv\Api\Http\ApiError;
 use Crv\Api\Http\Respond;
@@ -35,6 +36,7 @@ use Throwable;
  *            GET  /v1/people, /v1/people/{id or slug}, /v1/characters/{id}
  *            GET  /v1/search, /v1/stats
  *   build    GET  /v1/build/changes, POST /v1/build/changes/ack
+ *   write    POST /v1/episodes/{id}/images      (key tied to a user)
  */
 final class App
 {
@@ -46,8 +48,10 @@ final class App
         $read = new RequireKey($db, 'read');
         $build = new Build($db);
         $buildKey = new RequireKey($db, 'build');
+        $images = new EpisodeImages($db);
+        $writeKey = new RequireKey($db, 'write');
 
-        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $rootDir) {
+        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $rootDir) {
             $v1->get('/health', fn (Request $req, Response $res) => Respond::data($res, [
                 'status' => 'ok',
                 'version' => 'v1',
@@ -84,6 +88,8 @@ final class App
                 $r->get('/changes', [$build, 'changes']);
                 $r->post('/changes/ack', [$build, 'ack']);
             })->add($buildKey);
+
+            $v1->post('/episodes/{id}/images', [$images, 'upload'])->add($writeKey);
         });
 
         $app->addBodyParsingMiddleware();

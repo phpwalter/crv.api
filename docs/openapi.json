@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Classic Radio Vault API",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Old-time radio shows, episodes, broadcasts, casts and characters.\n\nEvery data request needs an API key in the `X-API-Key` header (or `Authorization: Bearer <key>`). Request a free read-only key with `POST /v1/keys`; the key arrives by e-mail link.\n\nEach key has per-minute and per-day limits, reported in `X-RateLimit-*` headers. Over the limit you get 429 with `Retry-After`.\n\nSuccess bodies are `{\"data\": ..., \"meta\": {...}}`; errors are `{\"error\": {\"status\": 404, \"message\": \"...\"}}`."
   },
   "servers": [
@@ -35,6 +35,10 @@
     {
       "name": "Build",
       "description": "Needs the build scope (site generator)"
+    },
+    {
+      "name": "Write",
+      "description": "Needs the write scope; the key must belong to a user"
     }
   ],
   "paths": {
@@ -447,7 +451,7 @@
     "/episodes/{id}": {
       "get": {
         "summary": "One episode",
-        "description": "Number, title, synopsis, release, arc, remakes, alternate titles, genres, crew and cast.",
+        "description": "Number, title, synopsis, release, arc, remakes, alternate titles, genres, crew, cast, and images (primary first).",
         "tags": [
           "Catalog"
         ],
@@ -1074,6 +1078,101 @@
             }
           }
         ]
+      }
+    },
+    "/episodes/{id}/images": {
+      "post": {
+        "summary": "Add an image to an episode",
+        "tags": [
+          "Write"
+        ],
+        "description": "Needs a key with the write scope that belongs to a user. The image is stored unchanged as the master and recorded as that user. Send WebP only (convert masters to lossless WebP first). The first image of an episode, or one sent with primary=1, becomes its main image.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "WebP, up to 25 MB"
+                  },
+                  "primary": {
+                    "type": "string",
+                    "enum": [
+                      "0",
+                      "1"
+                    ]
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Alt text / description"
+                  },
+                  "credit": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "rights": {
+                    "type": "string",
+                    "default": "original",
+                    "description": "original, public_domain, licensed, permission, fair_use, copyrighted, unknown"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "description": "This exact image is already stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
       }
     }
   },

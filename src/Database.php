@@ -76,6 +76,32 @@ final class Database
         return $v === null ? null : json_decode((string) $v, true, 512, JSON_THROW_ON_ERROR);
     }
 
+    /**
+     * Run writes as an app user, in one transaction: crv.user_id is set for this
+     * transaction only, so every change is recorded against that user.
+     */
+    public function asUser(int $userId, callable $work): mixed
+    {
+        $pdo = $this->pdo();
+        $outer = $pdo->inTransaction();          // tests wrap everything in their own transaction
+        if (!$outer) {
+            $pdo->beginTransaction();
+        }
+        try {
+            $this->setting('crv.user_id', (string) $userId, true);
+            $result = $work($this);
+            if (!$outer) {
+                $pdo->commit();
+            }
+            return $result;
+        } catch (\Throwable $e) {
+            if (!$outer && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     /** Session setting, e.g. crv.user_id for the key CLI. */
     public function setting(string $name, string $value, bool $local = false): void
     {

@@ -52,6 +52,7 @@ Full description: `GET /v1/openapi.json` (OpenAPI 3.1, also in `docs/`).
 | `GET /v1/people/{id or slug}`, `/v1/characters/{id}` | person (`/v1/people/chester-morris`); character |
 | `GET /v1/stats` | counts for the home page |
 | `GET /v1/build/changes`, `POST /v1/build/changes/ack` | rebuild queue (`build` scope) |
+| `POST /v1/episodes/{id}/images` | add episode art (`write` scope, key tied to a user): stored unchanged in `ASSETS_ROOT` |
 | `GET /v1/search?q=&type=show,person,episode,plot&show=` | search |
 
 Responses: `{"data": …, "meta": {…}}` (lists: `total`, `limit`, `offset`, `next_offset`); errors: `{"error": {"status": 404, "message": "…"}}`.
@@ -61,7 +62,7 @@ Responses: `{"data": …, "meta": {…}}` (lists: `total`, `limit`, `offset`, `n
 ```powershell
 composer install
 copy .env.example .env      # DB_PASSWORD for crv_api, ADMIN_USER_ID
-composer serve              # http://localhost:8081/v1/health
+composer serve              # http://localhost:8081/v1/health (uploads up to 26 MB)
 composer test               # runs against the local crv database; every test is rolled back
 ```
 
