@@ -29,6 +29,7 @@ use Throwable;
  *   read     GET  /v1/key                        the caller's own key and limits
  *            GET  /v1/genres, /v1/genres/{slug}
  *            GET  /v1/shows, /v1/shows/{slug}, /v1/shows/{slug}/episodes, /v1/shows/{slug}/characters,
+ *                 /v1/shows/{slug}/people,
  *                 /v1/shows/{slug}/aired/{date}
  *            GET  /v1/episodes/{id}, /v1/episodes/{id}/characters
  *            GET  /v1/people, /v1/people/{id or slug}, /v1/characters/{id}
@@ -68,6 +69,7 @@ final class App
                 $r->get('/shows/{slug}', [$catalog, 'show']);
                 $r->get('/shows/{slug}/episodes', [$catalog, 'showEpisodes']);
                 $r->get('/shows/{slug}/characters', [$catalog, 'showCharacters']);
+                $r->get('/shows/{slug}/people', [$catalog, 'showPeople']);
                 $r->get('/shows/{slug}/aired/{date}', [$catalog, 'aired']);
                 $r->get('/episodes/{id}', [$catalog, 'episode']);
                 $r->get('/episodes/{id}/characters', [$catalog, 'episodeCharacters']);
