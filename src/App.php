@@ -13,6 +13,7 @@ use Crv\Api\Http\Respond;
 use Crv\Api\Mail\Mailer;
 use Crv\Api\Middleware\Cors;
 use Crv\Api\Middleware\RequireKey;
+use Crv\Api\Controller\Audio;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\App as SlimApp;
@@ -50,8 +51,10 @@ final class App
         $buildKey = new RequireKey($db, 'build');
         $images = new EpisodeImages($db);
         $writeKey = new RequireKey($db, 'write');
+        $audio = new Audio($db);
+        $audioKey = new RequireKey($db, 'audio');
 
-        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $rootDir) {
+        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $audio, $audioKey, $rootDir) {
             $v1->get('/health', fn (Request $req, Response $res) => Respond::data($res, [
                 'status' => 'ok',
                 'version' => 'v1',
@@ -75,6 +78,9 @@ final class App
                 $r->get('/shows/{slug}/characters', [$catalog, 'showCharacters']);
                 $r->get('/shows/{slug}/people', [$catalog, 'showPeople']);
                 $r->get('/shows/{slug}/aired/{date}', [$catalog, 'aired']);
+                $r->get('/shows/{slug}/categories', [$catalog, 'showCategories']);
+                $r->get('/shows/{slug}/episode-categories', [$catalog, 'showEpisodeCategories']);
+                $r->get('/shows/{slug}/on-this-day/{monthDay}', [$catalog, 'onThisDay']);
                 $r->get('/episodes/{id}', [$catalog, 'episode']);
                 $r->get('/episodes/{id}/characters', [$catalog, 'episodeCharacters']);
                 $r->get('/people', [$catalog, 'people']);
@@ -90,6 +96,7 @@ final class App
             })->add($buildKey);
 
             $v1->post('/episodes/{id}/images', [$images, 'upload'])->add($writeKey);
+            $v1->get('/episodes/{id}/audio', [$audio, 'episode'])->add($audioKey);
         });
 
         $app->addBodyParsingMiddleware();

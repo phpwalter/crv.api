@@ -435,6 +435,55 @@ final class ApiTest extends TestCase
         self::assertSame(400, $this->upload($id, $writer, base64_decode(self::WEBP_BLUE), ['rights' => 'nope'])->getStatusCode());
     }
 
+    public function testShowCategories(): void
+    {
+        $key = $this->key(['read']);
+        $body = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/categories', $key));
+        $slugs = array_column($body['data'], 'slug');
+        self::assertContains('supernatural', $slugs);
+        self::assertContains('sherlock-holmes', $slugs);
+        foreach ($body['data'] as $c) {
+            self::assertGreaterThan(0, $c['episode_count']);
+        }
+        self::assertSame(404, $this->get('/v1/shows/no-such-show/categories', $key)->getStatusCode());
+
+        $tags = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/episode-categories', $key));
+        self::assertSame(1399, $tags['meta']['total']);
+        foreach ($tags['data'] as $t) {
+            self::assertGreaterThanOrEqual(1, count($t['categories']));
+            self::assertLessThanOrEqual(3, count($t['categories']));
+        }
+    }
+
+    public function testOnThisDay(): void
+    {
+        $key = $this->key(['read']);
+        $body = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/on-this-day/01-06', $key));
+        self::assertGreaterThan(0, $body['meta']['total']);
+        foreach ($body['data'] as $e) {
+            self::assertSame('01-06', substr($e['released'], 5, 5));
+        }
+        self::assertSame(400, $this->get('/v1/shows/cbs-radio-mystery-theater/on-this-day/02-30', $key)->getStatusCode());
+        self::assertSame(400, $this->get('/v1/shows/cbs-radio-mystery-theater/on-this-day/1-6', $key)->getStatusCode());
+    }
+
+    public function testEpisodeAudioNeedsAudioScope(): void
+    {
+        $eps = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/episodes?sort=number&limit=1', $this->key(['read'])));
+        $id = $eps['data'][0]['id'];
+
+        self::assertSame(403, $this->get("/v1/episodes/{$id}/audio", $this->key(['read']))->getStatusCode());
+
+        $audioKey = $this->key(['audio'], 60, ['http://localhost:8080']);
+        $res = $this->get("/v1/episodes/{$id}/audio", $audioKey, ['Origin' => 'http://localhost:8080']);
+        self::assertSame(200, $res->getStatusCode());
+        $a = self::body($res)['data'];
+        self::assertSame($id, $a['episode_id']);
+        self::assertMatchesRegularExpression('#^https?://#', $a['url']);
+        self::assertSame(403, $this->get("/v1/episodes/{$id}/audio", $audioKey, ['Origin' => 'https://elsewhere.example'])->getStatusCode());
+        self::assertSame(404, $this->get('/v1/episodes/999999999/audio', $audioKey)->getStatusCode());
+    }
+
     public function testUnknownEndpoint(): void
     {
         $res = $this->get('/v1/nothing-here', $this->key());

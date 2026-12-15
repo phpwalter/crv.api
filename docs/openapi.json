@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Classic Radio Vault API",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "description": "Old-time radio shows, episodes, broadcasts, casts and characters.\n\nEvery data request needs an API key in the `X-API-Key` header (or `Authorization: Bearer <key>`). Request a free read-only key with `POST /v1/keys`; the key arrives by e-mail link.\n\nEach key has per-minute and per-day limits, reported in `X-RateLimit-*` headers. Over the limit you get 429 with `Retry-After`.\n\nSuccess bodies are `{\"data\": ..., \"meta\": {...}}`; errors are `{\"error\": {\"status\": 404, \"message\": \"...\"}}`."
   },
   "servers": [
@@ -39,6 +39,10 @@
     {
       "name": "Write",
       "description": "Needs the write scope; the key must belong to a user"
+    },
+    {
+      "name": "Audio",
+      "description": "Needs the audio scope (the site player uses an audio-only key limited to the site's origin)"
     }
   ],
   "paths": {
@@ -1173,6 +1177,198 @@
             "$ref": "#/components/responses/TooManyRequests"
           }
         }
+      }
+    },
+    "/shows/{slug}/categories": {
+      "get": {
+        "summary": "Show categories",
+        "description": "The show's own browse categories (e.g. CBS Radio Mystery Theater's Crime, Supernatural, Sherlock Holmes) with episode counts, in display order. Empty for shows without categories.",
+        "tags": [
+          "Catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/shows/{slug}/episode-categories": {
+      "get": {
+        "summary": "Episode categories",
+        "description": "Every episode of the show that has categories: {episode_id, categories: [slug, ...]}, best fit first (at most three).",
+        "tags": [
+          "Catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/shows/{slug}/on-this-day/{monthDay}": {
+      "get": {
+        "summary": "On this day",
+        "description": "Episodes of the show first aired on a month and day (MM-DD), in any year, oldest first.",
+        "tags": [
+          "Catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "name": "monthDay",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{2}-\\d{2}$",
+              "example": "01-06"
+            }
+          }
+        ]
+      }
+    },
+    "/episodes/{id}/audio": {
+      "get": {
+        "summary": "Episode audio",
+        "description": "Needs the audio scope. The address of the episode's public stream (url, mime_type, duration_seconds, source); the browser plays it directly. 404 when the episode has no public stream.",
+        "tags": [
+          "Audio"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
       }
     }
   },
