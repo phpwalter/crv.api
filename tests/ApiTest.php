@@ -76,6 +76,17 @@ final class ApiTest extends TestCase
         return $this->app->handle($req);
     }
 
+    private function put(string $path, ?string $key, array $body): ResponseInterface
+    {
+        $req = (new ServerRequestFactory())->createServerRequest('PUT', 'http://localhost' . $path)
+            ->withHeader('Content-Type', 'application/json')
+            ->withBody((new StreamFactory())->createStream(json_encode($body)));
+        if ($key !== null) {
+            $req = $req->withHeader('X-API-Key', $key);
+        }
+        return $this->app->handle($req);
+    }
+
     private static function body(ResponseInterface $res): array
     {
         return json_decode((string) $res->getBody(), true, 512, JSON_THROW_ON_ERROR);
@@ -494,6 +505,29 @@ final class ApiTest extends TestCase
         self::assertMatchesRegularExpression('#^https?://#', $a['url']);
         self::assertSame(403, $this->get("/v1/episodes/{$id}/audio", $audioKey, ['Origin' => 'https://elsewhere.example'])->getStatusCode());
         self::assertSame(404, $this->get('/v1/episodes/999999999/audio', $audioKey)->getStatusCode());
+    }
+
+    public function testPersonIdentifierSetReplaceAndRefuse(): void
+    {
+        $writer = $this->key(['read', 'write'], 60, null, (int) Config::required('ADMIN_USER_ID'));
+        $path = '/v1/people/mandel-kramer/identifiers/imdb';
+
+        $set = $this->put($path, $writer, ['external_id' => 'nm0469608']);
+        self::assertSame(201, $set->getStatusCode(), (string) $set->getBody());
+        self::assertSame('https://www.imdb.com/name/nm0469608/', self::body($set)['data']['url']);
+
+        $again = $this->put($path, $writer, ['external_id' => 'nm0469608']);
+        self::assertSame(200, $again->getStatusCode());
+        self::assertFalse(self::body($again)['data']['changed']);
+
+        $person = self::body($this->get('/v1/people/mandel-kramer', $this->key(['read'])))['data'];
+        self::assertContains('https://www.imdb.com/name/nm0469608/', array_column($person['links'] ?? [], 'url'));
+
+        self::assertSame(409, $this->put('/v1/people/don-maclaughlin/identifiers/imdb', $writer, ['external_id' => 'nm0469608'])->getStatusCode());
+        self::assertSame(400, $this->put($path, $writer, ['external_id' => '12345'])->getStatusCode());
+        self::assertSame(400, $this->put('/v1/people/mandel-kramer/identifiers/nosuchsource', $writer, ['external_id' => 'x'])->getStatusCode());
+        self::assertSame(404, $this->put('/v1/people/nobody-here/identifiers/imdb', $writer, ['external_id' => 'nm0469608'])->getStatusCode());
+        self::assertSame(403, $this->put($path, $this->key(['read', 'write']), ['external_id' => 'nm0469608'])->getStatusCode());
     }
 
     public function testCharacterPortraitUploadReplacesAndLists(): void

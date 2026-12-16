@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Classic Radio Vault API",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "description": "Old-time radio shows, episodes, broadcasts, casts and characters.\n\nEvery data request needs an API key in the `X-API-Key` header (or `Authorization: Bearer <key>`). Request a free read-only key with `POST /v1/keys`; the key arrives by e-mail link.\n\nEach key has per-minute and per-day limits, reported in `X-RateLimit-*` headers. Over the limit you get 429 with `Retry-After`.\n\nSuccess bodies are `{\"data\": ..., \"meta\": {...}}`; errors are `{\"error\": {\"status\": 404, \"message\": \"...\"}}`."
   },
   "servers": [
@@ -1507,6 +1507,73 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/people/{slug}/identifiers/{source}": {
+      "put": {
+        "summary": "Set a person's ID on an outside site (IMDb, Wikidata, ...)",
+        "description": "Write scope; the key must belong to a user. One active ID per person and source: a different one replaces the old (switched off, not deleted). An ID already held by someone else is refused (409). IMDb ids look like nm0469608, Wikidata ids like Q11880745. Returns 201 when something changed, 200 when the person already had exactly this id. Shown as a link on the person's page.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "imdb"
+            },
+            "description": "external_source code: imdb, wikidata, wikipedia, findagrave, loc, viaf, ibdb, isfdb, discogs, ..."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "external_id"
+                ],
+                "properties": {
+                  "external_id": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Unchanged"
+          },
+          "201": {
+            "description": "Set"
+          },
+          "400": {
+            "description": "Bad id or unknown source"
+          },
+          "403": {
+            "description": "Key not tied to a user"
+          },
+          "404": {
+            "description": "No such person"
+          },
+          "409": {
+            "description": "ID belongs to someone else"
           }
         }
       }
