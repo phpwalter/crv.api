@@ -15,6 +15,7 @@ use Crv\Api\Middleware\Cors;
 use Crv\Api\Middleware\RequireKey;
 use Crv\Api\Controller\Audio;
 use Crv\Api\Controller\CharacterPortraits;
+use Crv\Api\Controller\PersonIdentifiers;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\App as SlimApp;
@@ -54,9 +55,10 @@ final class App
         $writeKey = new RequireKey($db, 'write');
         $audio = new Audio($db);
         $portraits = new CharacterPortraits($db);
+        $identifiers = new PersonIdentifiers($db);
         $audioKey = new RequireKey($db, 'audio');
 
-        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $audio, $audioKey, $portraits, $rootDir) {
+        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $audio, $audioKey, $portraits, $identifiers, $rootDir) {
             $v1->get('/health', fn (Request $req, Response $res) => Respond::data($res, [
                 'status' => 'ok',
                 'version' => 'v1',
@@ -101,6 +103,7 @@ final class App
             $v1->post('/episodes/{id}/images', [$images, 'upload'])->add($writeKey);
             $v1->get('/episodes/{id}/audio', [$audio, 'episode'])->add($audioKey);
             $v1->post('/characters/{id}/portrait', [$portraits, 'upload'])->add($writeKey);
+            $v1->put('/people/{slug}/identifiers/{source}', [$identifiers, 'set'])->add($writeKey);
         });
 
         $app->addBodyParsingMiddleware();
