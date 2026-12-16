@@ -14,6 +14,7 @@ use Crv\Api\Mail\Mailer;
 use Crv\Api\Middleware\Cors;
 use Crv\Api\Middleware\RequireKey;
 use Crv\Api\Controller\Audio;
+use Crv\Api\Controller\CharacterPortraits;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\App as SlimApp;
@@ -52,9 +53,10 @@ final class App
         $images = new EpisodeImages($db);
         $writeKey = new RequireKey($db, 'write');
         $audio = new Audio($db);
+        $portraits = new CharacterPortraits($db);
         $audioKey = new RequireKey($db, 'audio');
 
-        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $audio, $audioKey, $rootDir) {
+        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $audio, $audioKey, $portraits, $rootDir) {
             $v1->get('/health', fn (Request $req, Response $res) => Respond::data($res, [
                 'status' => 'ok',
                 'version' => 'v1',
@@ -68,7 +70,7 @@ final class App
             $v1->post('/keys', [$keys, 'request']);
             $v1->get('/keys/verify', [$keys, 'verify']);
 
-            $v1->group('', function (RouteCollectorProxy $r) use ($catalog) {
+            $v1->group('', function (RouteCollectorProxy $r) use ($catalog, $portraits) {
                 $r->get('/key', [$catalog, 'key']);
                 $r->get('/genres', [$catalog, 'genres']);
                 $r->get('/genres/{slug}', [$catalog, 'genre']);
@@ -81,6 +83,7 @@ final class App
                 $r->get('/shows/{slug}/categories', [$catalog, 'showCategories']);
                 $r->get('/shows/{slug}/episode-categories', [$catalog, 'showEpisodeCategories']);
                 $r->get('/shows/{slug}/on-this-day/{monthDay}', [$catalog, 'onThisDay']);
+                $r->get('/shows/{slug}/character-portraits', [$portraits, 'forShow']);
                 $r->get('/episodes/{id}', [$catalog, 'episode']);
                 $r->get('/episodes/{id}/characters', [$catalog, 'episodeCharacters']);
                 $r->get('/people', [$catalog, 'people']);
@@ -97,6 +100,7 @@ final class App
 
             $v1->post('/episodes/{id}/images', [$images, 'upload'])->add($writeKey);
             $v1->get('/episodes/{id}/audio', [$audio, 'episode'])->add($audioKey);
+            $v1->post('/characters/{id}/portrait', [$portraits, 'upload'])->add($writeKey);
         });
 
         $app->addBodyParsingMiddleware();

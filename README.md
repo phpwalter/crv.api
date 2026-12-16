@@ -50,6 +50,8 @@ Full description: `GET /v1/openapi.json` (OpenAPI 3.1, also in `docs/`).
 | `GET /v1/shows/{slug}/on-this-day/{MM-DD}` | episodes first aired on that day, any year |
 | `GET /v1/shows/{slug}/categories`, `/v1/shows/{slug}/episode-categories` | a show's own browse categories (with counts); each episode's categories |
 | `GET /v1/episodes/{id}/audio` | the episode's public stream address (`audio` scope) |
+| `GET /v1/shows/{slug}/character-portraits` | the show's character portraits |
+| `POST /v1/characters/{id}/portrait` | set a character's portrait, replacing the old one (`write` scope, key tied to a user) |
 | `GET /v1/episodes/{id}`, `/v1/episodes/{id}/characters` | episode; its characters |
 | `GET /v1/people?limit=&offset=` | everyone, by sort name |
 | `GET /v1/people/{id or slug}`, `/v1/characters/{id}` | person (`/v1/people/chester-morris`); character |
