@@ -527,7 +527,7 @@ final class ApiTest extends TestCase
         self::assertSame(400, $this->put($path, $writer, ['external_id' => '12345'])->getStatusCode());
         self::assertSame(400, $this->put('/v1/people/mandel-kramer/identifiers/nosuchsource', $writer, ['external_id' => 'x'])->getStatusCode());
         self::assertSame(404, $this->put('/v1/people/nobody-here/identifiers/imdb', $writer, ['external_id' => 'nm0469608'])->getStatusCode());
-        self::assertSame(403, $this->put($path, $this->key(['read', 'write']), ['external_id' => 'nm0469608'])->getStatusCode());
+        self::assertSame(403, $this->put($path, $this->key(['read']), ['external_id' => 'nm0469608'])->getStatusCode());   // a write key always has a user (database rule)
     }
 
     public function testCharacterPortraitUploadReplacesAndLists(): void
