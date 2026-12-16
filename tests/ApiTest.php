@@ -223,6 +223,9 @@ final class ApiTest extends TestCase
         $key = $this->key();
         $show = self::body($this->get('/v1/shows/boston-blackie', $key))['data'];
         self::assertSame('Boston Blackie', $show['title']);
+        self::assertArrayHasKey('summary', $show, 'show detail carries summary, null until written');
+        $abm = self::body($this->get('/v1/shows/adventures-by-morse', $key))['data'];
+        self::assertStringStartsWith('Carlton E. Morse', (string) $abm['summary']);
         self::assertSame(404, $this->get('/v1/shows/no-such-show', $key)->getStatusCode());
         self::assertSame(400, $this->get('/v1/shows/Bad_Slug', $key)->getStatusCode());
 
