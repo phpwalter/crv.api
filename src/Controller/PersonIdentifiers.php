@@ -48,7 +48,7 @@ final class PersonIdentifiers
         $notes = isset($body['notes']) ? (string) $body['notes'] : null;
 
         $row = $this->db->asUser((int) $key['user_id'], fn (Database $db) => $db->row(
-            'set_person_identifier',
+            'api.set_person_identifier',
             [$slug, $source, $id, $notes],
         ));
         $row['changed'] = filter_var($row['changed'] ?? false, FILTER_VALIDATE_BOOLEAN);
