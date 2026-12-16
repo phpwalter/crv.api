@@ -381,8 +381,13 @@ final class ApiTest extends TestCase
 
     private function upload(int $episodeId, ?string $key, string $bytes, array $fields = []): ResponseInterface
     {
+        return $this->uploadTo("/v1/episodes/{$episodeId}/images", $key, $bytes, $fields);
+    }
+
+    private function uploadTo(string $path, ?string $key, string $bytes, array $fields = []): ResponseInterface
+    {
         $stream = (new StreamFactory())->createStream($bytes);
-        $req = (new ServerRequestFactory())->createServerRequest('POST', "http://localhost/v1/episodes/{$episodeId}/images")
+        $req = (new ServerRequestFactory())->createServerRequest('POST', "http://localhost{$path}")
             ->withUploadedFiles(['image' => new UploadedFile($stream, 'art.webp', 'image/webp', strlen($bytes), UPLOAD_ERR_OK)])
             ->withParsedBody($fields);
         if ($key !== null) {
@@ -486,6 +491,47 @@ final class ApiTest extends TestCase
         self::assertMatchesRegularExpression('#^https?://#', $a['url']);
         self::assertSame(403, $this->get("/v1/episodes/{$id}/audio", $audioKey, ['Origin' => 'https://elsewhere.example'])->getStatusCode());
         self::assertSame(404, $this->get('/v1/episodes/999999999/audio', $audioKey)->getStatusCode());
+    }
+
+    public function testCharacterPortraitUploadReplacesAndLists(): void
+    {
+        $assets = sys_get_temp_dir() . '/crv-assets-' . bin2hex(random_bytes(4));
+        mkdir($assets . '/shows', 0777, true);
+        $_ENV['ASSETS_ROOT'] = $assets;
+        putenv('ASSETS_ROOT=' . $assets);
+
+        $read = $this->key(['read']);
+        $chars = self::body($this->get('/v1/shows/adventures-by-morse/characters', $read))['data'];
+        $friday = array_values(array_filter($chars, fn ($c) => ($c['name'] ?? '') === 'Captain Bart Friday'))[0];
+        $id = $friday['character_id'] ?? $friday['id'];
+        $writer = $this->key(['read', 'write'], 60, null, (int) Config::required('ADMIN_USER_ID'));
+
+        try {
+            $first = $this->uploadTo("/v1/characters/{$id}/portrait", $writer, base64_decode(self::WEBP_RED), ['credit' => 'AI-generated artwork']);
+            self::assertSame(201, $first->getStatusCode(), (string) $first->getBody());
+            $a = self::body($first)['data'];
+            self::assertStringStartsWith('captain-bart-friday_', $a['file_name']);
+            self::assertFileExists($assets . '/' . $a['path']);
+            self::assertStringContainsString('/adventures-by-morse/characters/', $a['path']);
+
+            $second = $this->uploadTo("/v1/characters/{$id}/portrait", $writer, base64_decode(self::WEBP_BLUE));
+            self::assertSame(201, $second->getStatusCode(), (string) $second->getBody());
+            $b = self::body($second)['data'];
+            self::assertSame($a['file_name'], $b['replaced']);
+            self::assertFileDoesNotExist($assets . '/' . $a['path']);
+            self::assertFileExists($assets . '/' . $b['path']);
+
+            $list = self::body($this->get('/v1/shows/adventures-by-morse/character-portraits', $read))['data'];
+            $mine = array_values(array_filter($list, fn ($p) => $p['character_id'] === (int) $id));
+            self::assertCount(1, $mine);
+            self::assertSame($b['file_name'], $mine[0]['file_name']);
+
+            self::assertSame(409, $this->uploadTo("/v1/characters/{$id}/portrait", $writer, base64_decode(self::WEBP_BLUE))->getStatusCode());
+            self::assertSame(404, $this->uploadTo('/v1/characters/999999999/portrait', $writer, base64_decode(self::WEBP_RED))->getStatusCode());
+            self::assertSame(403, $this->uploadTo("/v1/characters/{$id}/portrait", $read, base64_decode(self::WEBP_RED))->getStatusCode());
+        } finally {
+            array_map('unlink', glob($assets . '/shows/*/*/characters/*') ?: []);
+        }
     }
 
     public function testUnknownEndpoint(): void
