@@ -47,11 +47,17 @@ Full description: `GET /v1/openapi.json` (OpenAPI 3.1, also in `docs/`).
 | `GET /v1/shows/{slug}/episodes?sort=number\|title\|released&order=&limit=&offset=` | a show's episodes, paged |
 | `GET /v1/shows/{slug}/characters` | a show's characters |
 | `GET /v1/shows/{slug}/aired/{YYYY-MM-DD}` | what aired that day |
+| `GET /v1/shows/{slug}/on-this-day/{MM-DD}` | episodes first aired on that day, any year |
+| `GET /v1/shows/{slug}/categories`, `/v1/shows/{slug}/episode-categories` | a show's own browse categories (with counts); each episode's categories |
+| `GET /v1/episodes/{id}/audio` | the episode's public stream address (`audio` scope) |
+| `GET /v1/shows/{slug}/character-portraits` | the show's character portraits |
+| `POST /v1/characters/{id}/portrait` | set a character's portrait, replacing the old one (`write` scope, key tied to a user) |
 | `GET /v1/episodes/{id}`, `/v1/episodes/{id}/characters` | episode; its characters |
 | `GET /v1/people?limit=&offset=` | everyone, by sort name |
 | `GET /v1/people/{id or slug}`, `/v1/characters/{id}` | person (`/v1/people/chester-morris`); character |
 | `GET /v1/stats` | counts for the home page |
 | `GET /v1/build/changes`, `POST /v1/build/changes/ack` | rebuild queue (`build` scope) |
+| `POST /v1/episodes/{id}/images` | add episode art (`write` scope, key tied to a user): stored unchanged in `ASSETS_ROOT` |
 | `GET /v1/search?q=&type=show,person,episode,plot&show=` | search |
 
 Responses: `{"data": …, "meta": {…}}` (lists: `total`, `limit`, `offset`, `next_offset`); errors: `{"error": {"status": 404, "message": "…"}}`.
@@ -61,7 +67,7 @@ Responses: `{"data": …, "meta": {…}}` (lists: `total`, `limit`, `offset`, `n
 ```powershell
 composer install
 copy .env.example .env      # DB_PASSWORD for crv_api, ADMIN_USER_ID
-composer serve              # http://localhost:8081/v1/health
+composer serve              # http://localhost:8081/v1/health (uploads up to 26 MB)
 composer test               # runs against the local crv database; every test is rolled back
 ```
 
@@ -83,4 +89,12 @@ tests/                  end-to-end tests
 
 ## Audio
 
-Not served yet. The plan: `AUDIO_URL_BASE` + the recording's relative path, behind the `audio` scope, with range requests so the player can seek. Dev and production differ only in `.env`.
+`GET /v1/episodes/{id}/audio` (`audio` scope) answers with the address of the episode's public stream (a recording whose path is an `http(s)` URL, e.g. stream.cbsrmt.com); the browser plays that directly, so the long download and range requests (seeking) never pass through the API.
+
+The site's player uses an audio-only key, limited to the site's origin, that sits in the page:
+
+```
+php bin/keys.php issue --name "Site player (audio)" --scopes audio --origins http://localhost:8080,https://<site> --per-minute 600 --per-day 50000
+```
+
+A browser sends its Origin, so the key is refused on other sites; scripts that send no Origin are held by the key's limits.

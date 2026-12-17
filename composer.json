@@ -25,7 +25,7 @@
         }
     },
     "scripts": {
-        "serve": "php -S localhost:8081 -t public public/index.php",
+        "serve": "php -d upload_max_filesize=26M -d post_max_size=27M -S localhost:8081 -t public public/index.php",
         "test": "phpunit",
         "keys": "php bin/keys.php"
     },

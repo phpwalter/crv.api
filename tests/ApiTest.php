@@ -14,6 +14,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\App as SlimApp;
 use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Factory\StreamFactory;
+use Slim\Psr7\UploadedFile;
 
 /**
  * Runs requests through the real app against the local crv database, as the
@@ -43,11 +44,11 @@ final class ApiTest extends TestCase
         $this->db->pdo()->rollBack();
     }
 
-    private function key(array $scopes = ['read'], int $perMinute = 60, ?array $origins = null): string
+    private function key(array $scopes = ['read'], int $perMinute = 60, ?array $origins = null, ?int $userId = null): string
     {
         $k = KeyMaker::newKey();
         $this->db->setting('crv.user_id', (string) Config::required('ADMIN_USER_ID'), true);
-        $this->db->value('api.issue_key', ['test', $k['prefix'], $k['hash'], Database::toPgArray($scopes), null, null,
+        $this->db->value('api.issue_key', ['test', $k['prefix'], $k['hash'], Database::toPgArray($scopes), null, $userId,
             Database::toPgArray($origins), $perMinute, 5000, null, null]);
         $this->db->setting('crv.user_id', '', true);
         return $k['key'];
@@ -72,6 +73,17 @@ final class ApiTest extends TestCase
         $req = (new ServerRequestFactory())->createServerRequest('POST', 'http://localhost' . $path, ['REMOTE_ADDR' => '127.0.0.9'])
             ->withHeader('Content-Type', 'application/json')
             ->withBody((new StreamFactory())->createStream(json_encode($body)));
+        return $this->app->handle($req);
+    }
+
+    private function put(string $path, ?string $key, array $body): ResponseInterface
+    {
+        $req = (new ServerRequestFactory())->createServerRequest('PUT', 'http://localhost' . $path)
+            ->withHeader('Content-Type', 'application/json')
+            ->withBody((new StreamFactory())->createStream(json_encode($body)));
+        if ($key !== null) {
+            $req = $req->withHeader('X-API-Key', $key);
+        }
         return $this->app->handle($req);
     }
 
@@ -222,6 +234,9 @@ final class ApiTest extends TestCase
         $key = $this->key();
         $show = self::body($this->get('/v1/shows/boston-blackie', $key))['data'];
         self::assertSame('Boston Blackie', $show['title']);
+        self::assertArrayHasKey('summary', $show, 'show detail carries summary, null until written');
+        $abm = self::body($this->get('/v1/shows/adventures-by-morse', $key))['data'];
+        self::assertStringStartsWith('Carlton E. Morse', (string) $abm['summary']);
         self::assertSame(404, $this->get('/v1/shows/no-such-show', $key)->getStatusCode());
         self::assertSame(400, $this->get('/v1/shows/Bad_Slug', $key)->getStatusCode());
 
@@ -273,6 +288,25 @@ final class ApiTest extends TestCase
         self::assertSame(404, $this->get('/v1/shows/no-such-show/episodes', $key)->getStatusCode());
         self::assertSame(400, $this->get('/v1/shows/escape/episodes?sort=colour', $key)->getStatusCode());
         self::assertSame(400, $this->get('/v1/shows/escape/episodes?order=up', $key)->getStatusCode());
+    }
+
+    public function testShowEpisodesFullDetail(): void
+    {
+        $key = $this->key();
+        $page = self::body($this->get('/v1/shows/boston-blackie/episodes?detail=full&limit=3', $key));
+        self::assertCount(3, $page['data']);
+        self::assertSame('full', $page['meta']['detail']);
+        self::assertSame(3, $page['meta']['next_offset']);
+        $first = $page['data'][0];
+        self::assertSame(1, $first['episode_number']);
+        self::assertArrayHasKey('cast', $first);
+        self::assertSame('boston-blackie', $first['show']['slug']);
+        $single = self::body($this->get('/v1/episodes/' . $first['episode_id'], $key))['data'];
+        self::assertSame($single, $first, 'same record as /v1/episodes/{id}');
+
+        self::assertSame(400, $this->get('/v1/shows/boston-blackie/episodes?detail=full&limit=501', $key)->getStatusCode());
+        self::assertSame(400, $this->get('/v1/shows/boston-blackie/episodes?detail=everything', $key)->getStatusCode());
+        self::assertSame(404, $this->get('/v1/shows/no-such-show/episodes?detail=full', $key)->getStatusCode());
     }
 
     public function testShowCharacters(): void
@@ -337,17 +371,204 @@ final class ApiTest extends TestCase
         $this->db->row('api.add_person', ['Testy', null, 'Queueperson', null, 'api test']);
         $this->db->setting('crv.user_id', '', true);
 
-        $build = $this->key(['build']);
+        $build = $this->key(['build'], 600);
         $changes = self::body($this->get('/v1/build/changes', $build))['data'];
         self::assertNotEmpty($changes);
-        $ids = array_column($changes, 'id');
 
-        $ack = $this->app->handle((new ServerRequestFactory())->createServerRequest('POST', 'http://localhost/v1/build/changes/ack')
-            ->withHeader('X-API-Key', $build)->withHeader('Content-Type', 'application/json')
-            ->withBody((new StreamFactory())->createStream(json_encode(['ids' => $ids]))));
-        self::assertSame(200, $ack->getStatusCode());
-        self::assertSame(count($ids), self::body($ack)['data']['acknowledged']);
-        self::assertSame([], self::body($this->get('/v1/build/changes', $build))['data']);
+        // The queue is served a page at a time: acknowledge until it is empty.
+        for ($round = 0; $changes && $round < 100; $round++) {
+            $ids = array_column($changes, 'id');
+            $ack = $this->app->handle((new ServerRequestFactory())->createServerRequest('POST', 'http://localhost/v1/build/changes/ack')
+                ->withHeader('X-API-Key', $build)->withHeader('Content-Type', 'application/json')
+                ->withBody((new StreamFactory())->createStream(json_encode(['ids' => $ids]))));
+            self::assertSame(200, $ack->getStatusCode());
+            self::assertSame(count($ids), self::body($ack)['data']['acknowledged']);
+            $changes = self::body($this->get('/v1/build/changes', $build))['data'];
+        }
+        self::assertSame([], $changes);
+    }
+
+    // ---- writes: episode images ---------------------------------------------
+
+    private const WEBP_RED = 'UklGRh4AAABXRUJQVlA4TBEAAAAvB4AAAAdQjyLXo/+BiOh/AAA=';
+    private const WEBP_BLUE = 'UklGRh4AAABXRUJQVlA4TBEAAAAvB4AAAAdQj3oUuf+BiOh/AAA=';
+
+    private function upload(int $episodeId, ?string $key, string $bytes, array $fields = []): ResponseInterface
+    {
+        return $this->uploadTo("/v1/episodes/{$episodeId}/images", $key, $bytes, $fields);
+    }
+
+    private function uploadTo(string $path, ?string $key, string $bytes, array $fields = []): ResponseInterface
+    {
+        $stream = (new StreamFactory())->createStream($bytes);
+        $req = (new ServerRequestFactory())->createServerRequest('POST', "http://localhost{$path}")
+            ->withUploadedFiles(['image' => new UploadedFile($stream, 'art.webp', 'image/webp', strlen($bytes), UPLOAD_ERR_OK)])
+            ->withParsedBody($fields);
+        if ($key !== null) {
+            $req = $req->withHeader('X-API-Key', $key);
+        }
+        return $this->app->handle($req);
+    }
+
+    private function episodeId(): int
+    {
+        return self::body($this->get('/v1/shows/boston-blackie/episodes?limit=1', $this->key()))['data'][0]['id'];
+    }
+
+    public function testEpisodeImageUpload(): void
+    {
+        $assets = sys_get_temp_dir() . '/crv-assets-test-' . bin2hex(random_bytes(4));
+        mkdir($assets . '/shows/detective/boston-blackie', 0775, true);
+        $_ENV['ASSETS_ROOT'] = $assets;
+        $writer = $this->key(['read', 'write'], 60, null, (int) Config::required('ADMIN_USER_ID'));
+        $id = $this->episodeId();
+
+        $res = $this->upload($id, $writer, base64_decode(self::WEBP_RED), ['caption' => 'Test art', 'credit' => 'AI-generated artwork']);
+        self::assertSame(201, $res->getStatusCode(), (string) $res->getBody());
+        $img = self::body($res)['data'];
+        self::assertTrue($img['is_primary']);
+        self::assertSame([8, 3], [$img['width'], $img['height']]);
+        self::assertSame("shows/detective/boston-blackie/episodes/{$img['image_id']}.webp", $img['path'], 'goes into the show\'s art folder');
+        self::assertSame(base64_decode(self::WEBP_RED), file_get_contents($assets . '/' . $img['path']), 'stored unchanged');
+
+        $ep = self::body($this->get("/v1/episodes/{$id}", $this->key()))['data'];
+        self::assertSame($img['image_id'], $ep['images'][0]['image_id']);
+        self::assertSame('Test art', $ep['images'][0]['caption']);
+        self::assertSame('original', $ep['images'][0]['rights']);
+
+        self::assertSame(409, $this->upload($id, $writer, base64_decode(self::WEBP_RED))->getStatusCode(), 'duplicate');
+        $second = self::body($this->upload($id, $writer, base64_decode(self::WEBP_BLUE), ['primary' => '1']))['data'];
+        self::assertTrue($second['is_primary']);
+        $ep = self::body($this->get("/v1/episodes/{$id}", $this->key()))['data'];
+        self::assertSame([$second['image_id'], $img['image_id']], array_column($ep['images'], 'image_id'));
+
+        array_map('unlink', glob($assets . '/shows/detective/boston-blackie/episodes/*'));
+    }
+
+    public function testEpisodeImageUploadIsGuarded(): void
+    {
+        $_ENV['ASSETS_ROOT'] = sys_get_temp_dir();
+        $id = $this->episodeId();
+        $png = "\x89PNG\r\n\x1a\n" . str_repeat('x', 40);
+        self::assertSame(401, $this->upload($id, null, base64_decode(self::WEBP_RED))->getStatusCode());
+        self::assertSame(403, $this->upload($id, $this->key(['read']), base64_decode(self::WEBP_RED))->getStatusCode(), 'read key');
+        $writer = $this->key(['write'], 60, null, (int) Config::required('ADMIN_USER_ID'));
+        self::assertSame(400, $this->upload($id, $writer, $png)->getStatusCode(), 'not WebP');
+        self::assertSame(404, $this->upload(999999999, $writer, base64_decode(self::WEBP_BLUE))->getStatusCode());
+        self::assertSame(400, $this->upload($id, $writer, base64_decode(self::WEBP_BLUE), ['rights' => 'nope'])->getStatusCode());
+    }
+
+    public function testShowCategories(): void
+    {
+        $key = $this->key(['read']);
+        $body = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/categories', $key));
+        $slugs = array_column($body['data'], 'slug');
+        self::assertContains('supernatural', $slugs);
+        self::assertContains('sherlock-holmes', $slugs);
+        foreach ($body['data'] as $c) {
+            self::assertGreaterThan(0, $c['episode_count']);
+        }
+        self::assertSame(404, $this->get('/v1/shows/no-such-show/categories', $key)->getStatusCode());
+
+        $tags = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/episode-categories', $key));
+        self::assertSame(1399, $tags['meta']['total']);
+        foreach ($tags['data'] as $t) {
+            self::assertGreaterThanOrEqual(1, count($t['categories']));
+            self::assertLessThanOrEqual(3, count($t['categories']));
+        }
+    }
+
+    public function testOnThisDay(): void
+    {
+        $key = $this->key(['read']);
+        $body = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/on-this-day/01-06', $key));
+        self::assertGreaterThan(0, $body['meta']['total']);
+        foreach ($body['data'] as $e) {
+            self::assertSame('01-06', substr($e['released'], 5, 5));
+        }
+        self::assertSame(400, $this->get('/v1/shows/cbs-radio-mystery-theater/on-this-day/02-30', $key)->getStatusCode());
+        self::assertSame(400, $this->get('/v1/shows/cbs-radio-mystery-theater/on-this-day/1-6', $key)->getStatusCode());
+    }
+
+    public function testEpisodeAudioNeedsAudioScope(): void
+    {
+        $eps = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/episodes?sort=number&limit=1', $this->key(['read'])));
+        $id = $eps['data'][0]['id'];
+
+        self::assertSame(403, $this->get("/v1/episodes/{$id}/audio", $this->key(['read']))->getStatusCode());
+
+        $audioKey = $this->key(['audio'], 60, ['http://localhost:8080']);
+        $res = $this->get("/v1/episodes/{$id}/audio", $audioKey, ['Origin' => 'http://localhost:8080']);
+        self::assertSame(200, $res->getStatusCode());
+        $a = self::body($res)['data'];
+        self::assertSame($id, $a['episode_id']);
+        self::assertMatchesRegularExpression('#^https?://#', $a['url']);
+        self::assertSame(403, $this->get("/v1/episodes/{$id}/audio", $audioKey, ['Origin' => 'https://elsewhere.example'])->getStatusCode());
+        self::assertSame(404, $this->get('/v1/episodes/999999999/audio', $audioKey)->getStatusCode());
+    }
+
+    public function testPersonIdentifierSetReplaceAndRefuse(): void
+    {
+        $writer = $this->key(['read', 'write'], 60, null, (int) Config::required('ADMIN_USER_ID'));
+        $path = '/v1/people/mandel-kramer/identifiers/imdb';
+
+        $set = $this->put($path, $writer, ['external_id' => 'nm0469608']);
+        self::assertSame(201, $set->getStatusCode(), (string) $set->getBody());
+        self::assertSame('https://www.imdb.com/name/nm0469608/', self::body($set)['data']['url']);
+
+        $again = $this->put($path, $writer, ['external_id' => 'nm0469608']);
+        self::assertSame(200, $again->getStatusCode());
+        self::assertFalse(self::body($again)['data']['changed']);
+
+        $person = self::body($this->get('/v1/people/mandel-kramer', $this->key(['read'])))['data'];
+        self::assertContains('https://www.imdb.com/name/nm0469608/', array_column($person['links'] ?? [], 'url'));
+
+        self::assertSame(409, $this->put('/v1/people/don-maclaughlin/identifiers/imdb', $writer, ['external_id' => 'nm0469608'])->getStatusCode());
+        self::assertSame(400, $this->put($path, $writer, ['external_id' => '12345'])->getStatusCode());
+        self::assertSame(400, $this->put('/v1/people/mandel-kramer/identifiers/nosuchsource', $writer, ['external_id' => 'x'])->getStatusCode());
+        self::assertSame(404, $this->put('/v1/people/nobody-here/identifiers/imdb', $writer, ['external_id' => 'nm0469608'])->getStatusCode());
+        self::assertSame(403, $this->put($path, $this->key(['read']), ['external_id' => 'nm0469608'])->getStatusCode());   // a write key always has a user (database rule)
+    }
+
+    public function testCharacterPortraitUploadReplacesAndLists(): void
+    {
+        $assets = sys_get_temp_dir() . '/crv-assets-' . bin2hex(random_bytes(4));
+        mkdir($assets . '/shows', 0777, true);
+        $_ENV['ASSETS_ROOT'] = $assets;
+        putenv('ASSETS_ROOT=' . $assets);
+
+        $read = $this->key(['read']);
+        $chars = self::body($this->get('/v1/shows/adventures-by-morse/characters', $read))['data'];
+        $friday = array_values(array_filter($chars, fn ($c) => ($c['name'] ?? '') === 'Captain Bart Friday'))[0];
+        $id = $friday['character_id'] ?? $friday['id'];
+        $writer = $this->key(['read', 'write'], 60, null, (int) Config::required('ADMIN_USER_ID'));
+
+        try {
+            $first = $this->uploadTo("/v1/characters/{$id}/portrait", $writer, base64_decode(self::WEBP_RED), ['credit' => 'AI-generated artwork']);
+            self::assertSame(201, $first->getStatusCode(), (string) $first->getBody());
+            $a = self::body($first)['data'];
+            self::assertStringStartsWith('captain-bart-friday_', $a['file_name']);
+            self::assertFileExists($assets . '/' . $a['path']);
+            self::assertStringContainsString('/adventures-by-morse/characters/', $a['path']);
+
+            $second = $this->uploadTo("/v1/characters/{$id}/portrait", $writer, base64_decode(self::WEBP_BLUE));
+            self::assertSame(201, $second->getStatusCode(), (string) $second->getBody());
+            $b = self::body($second)['data'];
+            self::assertSame($a['file_name'], $b['replaced']);
+            self::assertFileDoesNotExist($assets . '/' . $a['path']);
+            self::assertFileExists($assets . '/' . $b['path']);
+
+            $list = self::body($this->get('/v1/shows/adventures-by-morse/character-portraits', $read))['data'];
+            $mine = array_values(array_filter($list, fn ($p) => $p['character_id'] === (int) $id));
+            self::assertCount(1, $mine);
+            self::assertSame($b['file_name'], $mine[0]['file_name']);
+
+            self::assertSame(409, $this->uploadTo("/v1/characters/{$id}/portrait", $writer, base64_decode(self::WEBP_BLUE))->getStatusCode());
+            self::assertSame(404, $this->uploadTo('/v1/characters/999999999/portrait', $writer, base64_decode(self::WEBP_RED))->getStatusCode());
+            self::assertSame(403, $this->uploadTo("/v1/characters/{$id}/portrait", $read, base64_decode(self::WEBP_RED))->getStatusCode());
+        } finally {
+            array_map('unlink', glob($assets . '/shows/*/*/characters/*') ?: []);
+        }
     }
 
     public function testUnknownEndpoint(): void

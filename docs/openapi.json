@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Classic Radio Vault API",
-    "version": "1.2.0",
+    "version": "1.8.0",
     "description": "Old-time radio shows, episodes, broadcasts, casts and characters.\n\nEvery data request needs an API key in the `X-API-Key` header (or `Authorization: Bearer <key>`). Request a free read-only key with `POST /v1/keys`; the key arrives by e-mail link.\n\nEach key has per-minute and per-day limits, reported in `X-RateLimit-*` headers. Over the limit you get 429 with `Retry-After`.\n\nSuccess bodies are `{\"data\": ..., \"meta\": {...}}`; errors are `{\"error\": {\"status\": 404, \"message\": \"...\"}}`."
   },
   "servers": [
@@ -35,6 +35,14 @@
     {
       "name": "Build",
       "description": "Needs the build scope (site generator)"
+    },
+    {
+      "name": "Write",
+      "description": "Needs the write scope; the key must belong to a user"
+    },
+    {
+      "name": "Audio",
+      "description": "Needs the audio scope (the site player uses an audio-only key limited to the site's origin)"
     }
   ],
   "paths": {
@@ -344,7 +352,7 @@
     "/shows/{slug}": {
       "get": {
         "summary": "One show",
-        "description": "Full record: titles, genres, network runs, credits, characters, episodes, story arcs, sponsors, sources.",
+        "description": "Full record: summary (short, for the top of a show page; null if not written), description, titles, genres, network runs, credits, characters, episodes, story arcs, sponsors, sources.",
         "tags": [
           "Catalog"
         ],
@@ -447,7 +455,7 @@
     "/episodes/{id}": {
       "get": {
         "summary": "One episode",
-        "description": "Number, title, synopsis, release, arc, remakes, alternate titles, genres, crew and cast.",
+        "description": "Number, title, synopsis, release, arc, remakes, alternate titles, genres, crew, cast, and images (primary first).",
         "tags": [
           "Catalog"
         ],
@@ -650,7 +658,7 @@
     "/shows/{slug}/episodes": {
       "get": {
         "summary": "A show's episodes",
-        "description": "Sorted and paged. meta.next_offset is null on the last page.",
+        "description": "Sorted and paged. meta.next_offset is null on the last page. With detail=full, each item is the complete episode record (as /episodes/{id}), by number, up to 500 per page.",
         "tags": [
           "Catalog"
         ],
@@ -733,6 +741,18 @@
               "type": "integer",
               "minimum": 0,
               "default": 0
+            }
+          },
+          {
+            "name": "detail",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "full"
+              ],
+              "default": "summary"
             }
           }
         ]
@@ -1062,6 +1082,500 @@
             }
           }
         ]
+      }
+    },
+    "/episodes/{id}/images": {
+      "post": {
+        "summary": "Add an image to an episode",
+        "tags": [
+          "Write"
+        ],
+        "description": "Needs a key with the write scope that belongs to a user. The image is stored unchanged as the master and recorded as that user. Send WebP only (convert masters to lossless WebP first). The first image of an episode, or one sent with primary=1, becomes its main image.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "WebP, up to 25 MB"
+                  },
+                  "primary": {
+                    "type": "string",
+                    "enum": [
+                      "0",
+                      "1"
+                    ]
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Alt text / description"
+                  },
+                  "credit": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "rights": {
+                    "type": "string",
+                    "default": "original",
+                    "description": "original, public_domain, licensed, permission, fair_use, copyrighted, unknown"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "description": "This exact image is already stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/shows/{slug}/categories": {
+      "get": {
+        "summary": "Show categories",
+        "description": "The show's own browse categories (e.g. CBS Radio Mystery Theater's Crime, Supernatural, Sherlock Holmes) with episode counts, in display order. Empty for shows without categories.",
+        "tags": [
+          "Catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/shows/{slug}/episode-categories": {
+      "get": {
+        "summary": "Episode categories",
+        "description": "Every episode of the show that has categories: {episode_id, categories: [slug, ...]}, best fit first (at most three).",
+        "tags": [
+          "Catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
+    },
+    "/shows/{slug}/on-this-day/{monthDay}": {
+      "get": {
+        "summary": "On this day",
+        "description": "Episodes of the show first aired on a month and day (MM-DD), in any year, oldest first.",
+        "tags": [
+          "Catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "name": "monthDay",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{2}-\\d{2}$",
+              "example": "01-06"
+            }
+          }
+        ]
+      }
+    },
+    "/episodes/{id}/audio": {
+      "get": {
+        "summary": "Episode audio",
+        "description": "Needs the audio scope. The address of the episode's public stream (url, mime_type, duration_seconds, source); the browser plays it directly. 404 when the episode has no public stream.",
+        "tags": [
+          "Audio"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/shows/{slug}/character-portraits": {
+      "get": {
+        "summary": "Character portraits",
+        "description": "The show's active character portraits: character_id, name, image_id, file_name (filed under the show's characters folder), width, height, caption, credit, may_publish.",
+        "tags": [
+          "Catalog"
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/characters/{id}/portrait": {
+      "post": {
+        "summary": "Set a character portrait",
+        "tags": [
+          "Write"
+        ],
+        "description": "Needs the write scope and a key tied to a user. multipart/form-data: image (a WebP master, stored unchanged), caption, credit, rights (default \"original\"), notes. Filed as crv.assets/shows/<genre>/<show>/characters/<character-slug>_<image_id>.webp. One portrait per character: a new one replaces the old, whose record is switched off and whose file is removed.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "character_id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "WebP, up to 25 MB"
+                  },
+                  "primary": {
+                    "type": "string",
+                    "enum": [
+                      "0",
+                      "1"
+                    ]
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Alt text / description"
+                  },
+                  "credit": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "rights": {
+                    "type": "string",
+                    "default": "original",
+                    "description": "original, public_domain, licensed, permission, fair_use, copyrighted, unknown"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "description": "This exact image is already stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/people/{slug}/identifiers/{source}": {
+      "put": {
+        "summary": "Set a person's ID on an outside site (IMDb, Wikidata, ...)",
+        "description": "Write scope; the key must belong to a user. One active ID per person and source: a different one replaces the old (switched off, not deleted). An ID already held by someone else is refused (409). IMDb ids look like nm0469608, Wikidata ids like Q11880745. Returns 201 when something changed, 200 when the person already had exactly this id. Shown as a link on the person's page.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "imdb"
+            },
+            "description": "external_source code: imdb, wikidata, wikipedia, findagrave, loc, viaf, ibdb, isfdb, discogs, ..."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "external_id"
+                ],
+                "properties": {
+                  "external_id": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Unchanged"
+          },
+          "201": {
+            "description": "Set"
+          },
+          "400": {
+            "description": "Bad id or unknown source"
+          },
+          "403": {
+            "description": "Key not tied to a user"
+          },
+          "404": {
+            "description": "No such person"
+          },
+          "409": {
+            "description": "ID belongs to someone else"
+          }
+        }
       }
     }
   },

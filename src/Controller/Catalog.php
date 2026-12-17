@@ -68,11 +68,25 @@ final class Catalog
         return Respond::data($res, $show);
     }
 
-    /** GET /v1/shows/{slug}/episodes?sort=number|title|released&order=asc|desc&limit=&offset= */
+    /**
+     * GET /v1/shows/{slug}/episodes?sort=number|title|released&order=asc|desc&limit=&offset=
+     * With detail=full: the complete record of each episode (as /v1/episodes/{id}), by number,
+     * up to 500 per page.
+     */
     public function showEpisodes(Request $req, Response $res, array $args): Response
     {
         $slug = self::slug($args['slug']);
         $q = $req->getQueryParams();
+        if (($q['detail'] ?? '') === 'full') {
+            [$limit, $offset] = self::page($q + ['limit' => 200], 500);
+            $rows = $this->db->rows('api.show_episode_details', [$slug, $limit, $offset]);
+            $total = $rows ? (int) $rows[0]['total'] : count($this->db->rows('api.show_episode_details', [$slug, 1, 0]));
+            $episodes = array_map(static fn ($r) => json_decode((string) $r['detail'], true, 512, JSON_THROW_ON_ERROR), $rows);
+            return Respond::data($res, $episodes, meta: self::pageMeta($total, $limit, $offset) + ['detail' => 'full']);
+        }
+        if (isset($q['detail']) && $q['detail'] !== 'summary') {
+            throw ApiError::badRequest('detail must be summary or full');
+        }
         $sort = (string) ($q['sort'] ?? 'number');
         $order = strtolower((string) ($q['order'] ?? 'asc'));
         if (!in_array($order, ['asc', 'desc'], true)) {
@@ -136,6 +150,52 @@ final class Catalog
         }
         $rows = $this->db->rows('api.what_aired', [$show['title'], $date]);
         return Respond::data($res, $rows, meta: ['show' => $slug, 'date' => $date, 'total' => count($rows)]);
+    }
+
+    /** GET /v1/shows/{slug}/categories: the show's own browse categories, with episode counts. */
+    public function showCategories(Request $req, Response $res, array $args): Response
+    {
+        $slug = $this->existingShow($args['slug']);
+        $rows = array_map(static fn ($c) => [
+            'slug' => $c['slug'],
+            'name' => $c['category_name'],
+            'description' => $c['description'],
+            'sort_order' => $c['sort_order'],
+            'episode_count' => $c['episode_count'],
+        ], $this->db->rows('api.show_categories', [$slug]));
+        return Respond::data($res, $rows, meta: ['show' => $slug, 'total' => count($rows)]);
+    }
+
+    /** GET /v1/shows/{slug}/episode-categories: every episode's categories (best fit first). */
+    public function showEpisodeCategories(Request $req, Response $res, array $args): Response
+    {
+        $slug = $this->existingShow($args['slug']);
+        $by = [];
+        foreach ($this->db->rows('api.show_episode_categories', [$slug]) as $r) {
+            $by[(string) $r['episode_id']][] = $r['category_slug'];
+        }
+        $rows = [];
+        foreach ($by as $id => $cats) {
+            $rows[] = ['episode_id' => (int) $id, 'categories' => $cats];
+        }
+        return Respond::data($res, $rows, meta: ['show' => $slug, 'total' => count($rows)]);
+    }
+
+    /** GET /v1/shows/{slug}/on-this-day/{MM-DD}: episodes first aired on that day, any year. */
+    public function onThisDay(Request $req, Response $res, array $args): Response
+    {
+        $slug = $this->existingShow($args['slug']);
+        $md = (string) $args['monthDay'];
+        if (!preg_match('/^(\d{2})-(\d{2})$/', $md, $m) || !checkdate((int) $m[1], (int) $m[2], 2024)) {
+            throw ApiError::badRequest('day must be MM-DD');
+        }
+        $rows = array_map(static fn ($e) => [
+            'id' => $e['episode_id'],
+            'episode_number' => $e['episode_number'],
+            'title' => $e['title'],
+            'released' => $e['released'],
+        ], $this->db->rows('api.aired_on_day', [$slug, (int) $m[1], (int) $m[2]]));
+        return Respond::data($res, $rows, meta: ['show' => $slug, 'day' => $md, 'total' => count($rows)]);
     }
 
     // ---- episodes, people, characters --------------------------------------
@@ -306,12 +366,12 @@ final class Catalog
     }
 
     /** @return array{0:int,1:int} */
-    private static function page(array $q): array
+    private static function page(array $q, int $max = self::MAX_LIMIT): array
     {
         $limit = isset($q['limit']) ? filter_var($q['limit'], FILTER_VALIDATE_INT) : 100;
         $offset = isset($q['offset']) ? filter_var($q['offset'], FILTER_VALIDATE_INT) : 0;
-        if ($limit === false || $limit < 1 || $limit > self::MAX_LIMIT) {
-            throw ApiError::badRequest('limit must be 1 to ' . self::MAX_LIMIT);
+        if ($limit === false || $limit < 1 || $limit > $max) {
+            throw ApiError::badRequest('limit must be 1 to ' . $max);
         }
         if ($offset === false || $offset < 0) {
             throw ApiError::badRequest('offset must be 0 or more');
@@ -328,6 +388,15 @@ final class Catalog
             'offset' => $offset,
             'next_offset' => $offset + $limit < $total ? $offset + $limit : null,
         ];
+    }
+
+    private function existingShow(string $raw): string
+    {
+        $slug = self::slug($raw);
+        if ($this->db->json('api.show_detail_by_slug', [$slug]) === null) {
+            throw ApiError::notFound("Show \"{$slug}\"");
+        }
+        return $slug;
     }
 
     private static function slug(string $slug): string

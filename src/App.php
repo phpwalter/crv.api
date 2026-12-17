@@ -6,12 +6,16 @@ namespace Crv\Api;
 
 use Crv\Api\Controller\Build;
 use Crv\Api\Controller\Catalog;
+use Crv\Api\Controller\EpisodeImages;
 use Crv\Api\Controller\Keys;
 use Crv\Api\Http\ApiError;
 use Crv\Api\Http\Respond;
 use Crv\Api\Mail\Mailer;
 use Crv\Api\Middleware\Cors;
 use Crv\Api\Middleware\RequireKey;
+use Crv\Api\Controller\Audio;
+use Crv\Api\Controller\CharacterPortraits;
+use Crv\Api\Controller\PersonIdentifiers;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\App as SlimApp;
@@ -35,6 +39,7 @@ use Throwable;
  *            GET  /v1/people, /v1/people/{id or slug}, /v1/characters/{id}
  *            GET  /v1/search, /v1/stats
  *   build    GET  /v1/build/changes, POST /v1/build/changes/ack
+ *   write    POST /v1/episodes/{id}/images      (key tied to a user)
  */
 final class App
 {
@@ -46,8 +51,14 @@ final class App
         $read = new RequireKey($db, 'read');
         $build = new Build($db);
         $buildKey = new RequireKey($db, 'build');
+        $images = new EpisodeImages($db);
+        $writeKey = new RequireKey($db, 'write');
+        $audio = new Audio($db);
+        $portraits = new CharacterPortraits($db);
+        $identifiers = new PersonIdentifiers($db);
+        $audioKey = new RequireKey($db, 'audio');
 
-        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $rootDir) {
+        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $audio, $audioKey, $portraits, $identifiers, $rootDir) {
             $v1->get('/health', fn (Request $req, Response $res) => Respond::data($res, [
                 'status' => 'ok',
                 'version' => 'v1',
@@ -61,7 +72,7 @@ final class App
             $v1->post('/keys', [$keys, 'request']);
             $v1->get('/keys/verify', [$keys, 'verify']);
 
-            $v1->group('', function (RouteCollectorProxy $r) use ($catalog) {
+            $v1->group('', function (RouteCollectorProxy $r) use ($catalog, $portraits) {
                 $r->get('/key', [$catalog, 'key']);
                 $r->get('/genres', [$catalog, 'genres']);
                 $r->get('/genres/{slug}', [$catalog, 'genre']);
@@ -71,6 +82,10 @@ final class App
                 $r->get('/shows/{slug}/characters', [$catalog, 'showCharacters']);
                 $r->get('/shows/{slug}/people', [$catalog, 'showPeople']);
                 $r->get('/shows/{slug}/aired/{date}', [$catalog, 'aired']);
+                $r->get('/shows/{slug}/categories', [$catalog, 'showCategories']);
+                $r->get('/shows/{slug}/episode-categories', [$catalog, 'showEpisodeCategories']);
+                $r->get('/shows/{slug}/on-this-day/{monthDay}', [$catalog, 'onThisDay']);
+                $r->get('/shows/{slug}/character-portraits', [$portraits, 'forShow']);
                 $r->get('/episodes/{id}', [$catalog, 'episode']);
                 $r->get('/episodes/{id}/characters', [$catalog, 'episodeCharacters']);
                 $r->get('/people', [$catalog, 'people']);
@@ -84,6 +99,11 @@ final class App
                 $r->get('/changes', [$build, 'changes']);
                 $r->post('/changes/ack', [$build, 'ack']);
             })->add($buildKey);
+
+            $v1->post('/episodes/{id}/images', [$images, 'upload'])->add($writeKey);
+            $v1->get('/episodes/{id}/audio', [$audio, 'episode'])->add($audioKey);
+            $v1->post('/characters/{id}/portrait', [$portraits, 'upload'])->add($writeKey);
+            $v1->put('/people/{slug}/identifiers/{source}', [$identifiers, 'set'])->add($writeKey);
         });
 
         $app->addBodyParsingMiddleware();
