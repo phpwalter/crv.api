@@ -328,6 +328,20 @@ final class ApiTest extends TestCase
         self::assertSame(404, $this->get('/v1/shows/no-such-show/people', $key)->getStatusCode());
     }
 
+    public function testShowPlays(): void
+    {
+        $key = $this->key();
+        $body = self::body($this->get('/v1/shows/escape/plays', $key));
+        self::assertNotEmpty($body['data']);
+        self::assertSame(array_sum(array_column($body['data'], 'plays')), $body['meta']['plays']);
+        $ranked = array_values(array_filter($body['data'], static fn ($e) => $e['rank'] !== null));
+        if ($ranked !== []) {
+            self::assertSame(1, $ranked[0]['rank']);
+            self::assertGreaterThanOrEqual(25, $ranked[0]['plays']);
+        }
+        self::assertSame(404, $this->get('/v1/shows/no-such-show/plays', $key)->getStatusCode());
+    }
+
     public function testPgArrayText(): void
     {
         self::assertSame(['Shorty', 'Boston Blackie', 'Mr. "X", Jr.'], \Crv\Api\Database::pgArrayText('{Shorty,"Boston Blackie","Mr. \\"X\\", Jr."}'));
