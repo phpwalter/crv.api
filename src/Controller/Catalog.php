@@ -258,6 +258,20 @@ final class Catalog
     }
 
     /**
+     * GET /v1/shows/{slug}/streams : the show's episodes that have a stream to play (a web address that
+     * the last check did not mark broken). The site's builds use it to put a player on those episode pages.
+     */
+    public function showStreams(Request $req, Response $res, array $args): Response
+    {
+        $slug = self::slug($args['slug']);
+        $ids = array_map(static fn (array $r) => (int) $r['episode_id'], $this->db->rows('api.show_streams', [$slug]));
+        if ($ids === [] && $this->db->json('api.show_detail_by_slug', [$slug]) === null) {
+            throw ApiError::notFound('Show');
+        }
+        return Respond::data($res, $ids, meta: ['episodes' => count($ids)]);
+    }
+
+    /**
      * GET /v1/shows/{slug}/plays : lifetime plays per episode (stats.episode_total), the rank within the show
      * and on the whole site (25+ plays only). meta: the show total, the show's rank among all shows and how many
      * episodes and shows are ranked; meta.sample says the numbers are test data.

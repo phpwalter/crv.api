@@ -345,6 +345,16 @@ final class ApiTest extends TestCase
         self::assertSame(404, $this->get('/v1/shows/no-such-show/plays', $key)->getStatusCode());
     }
 
+    public function testShowStreams(): void
+    {
+        $key = $this->key();
+        $body = self::body($this->get('/v1/shows/cbs-radio-mystery-theater/streams', $key));
+        self::assertNotEmpty($body['data']);
+        self::assertSame(count($body['data']), $body['meta']['episodes']);
+        self::assertIsInt($body['data'][0]);
+        self::assertSame(404, $this->get('/v1/shows/no-such-show/streams', $key)->getStatusCode());
+    }
+
     public function testPgArrayText(): void
     {
         self::assertSame(['Shorty', 'Boston Blackie', 'Mr. "X", Jr.'], \Crv\Api\Database::pgArrayText('{Shorty,"Boston Blackie","Mr. \\"X\\", Jr."}'));
