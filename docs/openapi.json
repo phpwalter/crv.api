@@ -1577,6 +1577,53 @@
           }
         }
       }
+    },
+    "/shows/{slug}/plays": {
+      "get": {
+        "summary": "A show's play counts",
+        "description": "Lifetime plays, completions and listeners for every active episode, with the rank within the show (only episodes with 25 or more plays are ranked); ranked episodes first. meta.plays is the show total and meta.sample is true while the numbers are test data.",
+        "tags": [
+          "Catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {

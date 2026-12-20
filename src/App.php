@@ -81,6 +81,7 @@ final class App
                 $r->get('/shows/{slug}/episodes', [$catalog, 'showEpisodes']);
                 $r->get('/shows/{slug}/characters', [$catalog, 'showCharacters']);
                 $r->get('/shows/{slug}/people', [$catalog, 'showPeople']);
+                $r->get('/shows/{slug}/plays', [$catalog, 'showPlays']);
                 $r->get('/shows/{slug}/aired/{date}', [$catalog, 'aired']);
                 $r->get('/shows/{slug}/categories', [$catalog, 'showCategories']);
                 $r->get('/shows/{slug}/episode-categories', [$catalog, 'showEpisodeCategories']);
