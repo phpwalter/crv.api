@@ -1581,7 +1581,7 @@
     "/shows/{slug}/plays": {
       "get": {
         "summary": "A show's play counts",
-        "description": "Lifetime plays, completions and listeners for every active episode, with the rank within the show (only episodes with 25 or more plays are ranked); ranked episodes first. meta.plays is the show total and meta.sample is true while the numbers are test data.",
+        "description": "Lifetime plays, completions and listeners for every active episode, with the rank within the show and on the whole site (only episodes with 25 or more plays are ranked); ranked episodes first. meta: plays (show total), site_rank (the show's rank among all shows), site_ranked_shows, site_ranked_episodes, and sample (true while the numbers are test data).",
         "tags": [
           "Catalog"
         ],

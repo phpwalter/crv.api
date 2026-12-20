@@ -258,8 +258,9 @@ final class Catalog
     }
 
     /**
-     * GET /v1/shows/{slug}/plays : lifetime plays per episode (stats.episode_total) and the rank within
-     * the show (25+ plays only). meta.plays is the show total; meta.sample says the numbers are test data.
+     * GET /v1/shows/{slug}/plays : lifetime plays per episode (stats.episode_total), the rank within the show
+     * and on the whole site (25+ plays only). meta: the show total, the show's rank among all shows and how many
+     * episodes and shows are ranked; meta.sample says the numbers are test data.
      */
     public function showPlays(Request $req, Response $res, array $args): Response
     {
@@ -281,9 +282,18 @@ final class Catalog
                 'completes' => (int) $r['completes'],
                 'listeners' => (int) $r['listeners'],
                 'rank' => $r['show_rank'] === null ? null : (int) $r['show_rank'],
+                'site_rank' => $r['site_rank'] === null ? null : (int) $r['site_rank'],
             ];
         }, $rows);
-        return Respond::data($res, $episodes, meta: ['plays' => $total, 'episodes' => count($episodes), 'sample' => $sample]);
+        $show = $this->db->row('api.show_play_summary', [$slug]);
+        return Respond::data($res, $episodes, meta: [
+            'plays' => $total,
+            'episodes' => count($episodes),
+            'site_ranked_episodes' => (int) $rows[0]['site_ranked'],
+            'site_rank' => $show && $show['site_rank'] !== null ? (int) $show['site_rank'] : null,
+            'site_ranked_shows' => $show ? (int) $show['ranked_shows'] : 0,
+            'sample' => $sample,
+        ]);
     }
 
     /** GET /v1/stats : home-page counts. */

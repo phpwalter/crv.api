@@ -338,7 +338,10 @@ final class ApiTest extends TestCase
         if ($ranked !== []) {
             self::assertSame(1, $ranked[0]['rank']);
             self::assertGreaterThanOrEqual(25, $ranked[0]['plays']);
+            self::assertNotNull($ranked[0]['site_rank']);
+            self::assertLessThanOrEqual($body['meta']['site_ranked_episodes'], $ranked[0]['site_rank']);
         }
+        self::assertArrayHasKey('site_rank', $body['meta']);
         self::assertSame(404, $this->get('/v1/shows/no-such-show/plays', $key)->getStatusCode());
     }
 
