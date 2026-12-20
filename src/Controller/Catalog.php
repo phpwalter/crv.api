@@ -257,6 +257,35 @@ final class Catalog
         return $row ? (int) $row['total'] : 0;
     }
 
+    /**
+     * GET /v1/shows/{slug}/plays : lifetime plays per episode (stats.episode_total) and the rank within
+     * the show (25+ plays only). meta.plays is the show total; meta.sample says the numbers are test data.
+     */
+    public function showPlays(Request $req, Response $res, array $args): Response
+    {
+        $slug = self::slug($args['slug']);
+        $rows = $this->db->rows('api.show_play_stats', [$slug]);
+        if ($rows === []) {
+            throw ApiError::notFound('Show');
+        }
+        $total = 0;
+        $sample = false;
+        $episodes = array_map(static function (array $r) use (&$total, &$sample) {
+            $total += (int) $r['plays'];
+            $sample = $sample || $r['is_sample'] === true || $r['is_sample'] === 't';
+            return [
+                'id' => (int) $r['episode_id'],
+                'number' => $r['episode_number'] === null ? null : (int) $r['episode_number'],
+                'title' => $r['title'],
+                'plays' => (int) $r['plays'],
+                'completes' => (int) $r['completes'],
+                'listeners' => (int) $r['listeners'],
+                'rank' => $r['show_rank'] === null ? null : (int) $r['show_rank'],
+            ];
+        }, $rows);
+        return Respond::data($res, $episodes, meta: ['plays' => $total, 'episodes' => count($episodes), 'sample' => $sample]);
+    }
+
     /** GET /v1/stats : home-page counts. */
     public function stats(Request $req, Response $res): Response
     {
