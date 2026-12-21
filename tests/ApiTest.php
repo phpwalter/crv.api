@@ -355,6 +355,16 @@ final class ApiTest extends TestCase
         self::assertSame(404, $this->get('/v1/shows/no-such-show/streams', $key)->getStatusCode());
     }
 
+    public function testPeopleNames(): void
+    {
+        $body = self::body($this->get('/v1/people/names', $this->key()));
+        self::assertGreaterThan(1000, $body['meta']['total']);
+        $p = $body['data'][0];
+        self::assertIsInt($p['id']);
+        self::assertIsArray($p['aliases']);
+        self::assertIsArray($p['shows']);
+    }
+
     public function testPgArrayText(): void
     {
         self::assertSame(['Shorty', 'Boston Blackie', 'Mr. "X", Jr.'], \Crv\Api\Database::pgArrayText('{Shorty,"Boston Blackie","Mr. \\"X\\", Jr."}'));

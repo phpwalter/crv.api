@@ -258,6 +258,24 @@ final class Catalog
     }
 
     /**
+     * GET /v1/people/names : every active person with aliases, the shows they are credited on and their credited
+     * years. For the research tools' name matching (crv.db docs/RESEARCH.md sections 7 and 10.7).
+     */
+    public function peopleNames(Request $req, Response $res): Response
+    {
+        $rows = array_map(static fn (array $r) => [
+            'id' => (int) $r['person_id'],
+            'slug' => $r['slug'],
+            'name' => $r['full_name'],
+            'aliases' => \Crv\Api\Database::pgArrayText($r['aliases']) ?? [],
+            'shows' => \Crv\Api\Database::pgArrayText($r['shows']) ?? [],
+            'first_year' => $r['first_year'] === null ? null : (int) $r['first_year'],
+            'last_year' => $r['last_year'] === null ? null : (int) $r['last_year'],
+        ], $this->db->rows('api.people_names', []));
+        return Respond::data($res, $rows, meta: ['total' => count($rows)]);
+    }
+
+    /**
      * GET /v1/shows/{slug}/streams : the show's episodes that have a stream to play (a web address that
      * the last check did not mark broken). The site's builds use it to put a player on those episode pages.
      */
