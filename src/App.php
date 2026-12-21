@@ -90,6 +90,7 @@ final class App
                 $r->get('/shows/{slug}/character-portraits', [$portraits, 'forShow']);
                 $r->get('/episodes/{id}', [$catalog, 'episode']);
                 $r->get('/episodes/{id}/characters', [$catalog, 'episodeCharacters']);
+                $r->get('/people/names', [$catalog, 'peopleNames']);
                 $r->get('/people', [$catalog, 'people']);
                 $r->get('/people/{key}', [$catalog, 'person']);
                 $r->get('/characters/{id}', [$catalog, 'character']);
