@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Crv\Api\Controller;
+
+use Crv\Api\Database;
+use Crv\Api\Http\ApiError;
+use Crv\Api\Http\Respond;
+use Psr\Http\Message\ResponseInterface as Response;
+use Psr\Http\Message\ServerRequestInterface as Request;
+
+/** The site's "Help curate this show" form. Stores the application; grants nothing. */
+final class Curators
+{
+    private const HELPS_WITH = ['facts', 'cast', 'recordings', 'pictures'];
+    private const LIMITS = ['name' => 100, 'email' => 254, 'shows' => 500, 'about' => 3000];
+
+    public function __construct(private Database $db)
+    {
+    }
+
+    public function apply(Request $req, Response $res): Response
+    {
+        $body = $req->getParsedBody();
+        if (!is_array($body)) {
+            throw ApiError::badRequest('send JSON or a form with name, email and shows');
+        }
+        $in = [];
+        foreach (self::LIMITS as $field => $max) {
+            $value = $body[$field] ?? '';
+            $in[$field] = is_string($value) ? trim($value) : '';
+            if (mb_strlen($in[$field]) > $max) {
+                throw ApiError::badRequest("{$field} is too long ({$max} characters at most)");
+            }
+        }
+        // People never see this field; programs that fill in every field do.
+        if (($body['website'] ?? '') === '') {
+            $helps = array_values(array_intersect(self::HELPS_WITH, (array) ($body['helps_with'] ?? [])));
+            $this->db->row('api.apply_curator', [$in['name'], $in['email'], $in['shows'], Database::toPgArray($helps), $in['about']]);
+        }
+        return Respond::data($res, ['message' => 'Application received.'], 201);
+    }
+}

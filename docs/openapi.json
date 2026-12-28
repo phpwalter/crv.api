@@ -90,6 +90,72 @@
         "security": []
       }
     },
+    "/curators": {
+      "post": {
+        "summary": "Apply to help curate a show",
+        "tags": [
+          "Curators"
+        ],
+        "security": [],
+        "description": "Stores an application from the site's form. Limits: 3 per e-mail and 200 in all per day.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "email",
+                  "shows"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "shows": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "helps_with": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "facts",
+                        "cast",
+                        "recordings",
+                        "pictures"
+                      ]
+                    }
+                  },
+                  "about": {
+                    "type": "string",
+                    "maxLength": 3000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Application stored"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/keys": {
       "post": {
         "summary": "Request a key",

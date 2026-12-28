@@ -6,6 +6,7 @@ namespace Crv\Api;
 
 use Crv\Api\Controller\Build;
 use Crv\Api\Controller\Catalog;
+use Crv\Api\Controller\Curators;
 use Crv\Api\Controller\EpisodeImages;
 use Crv\Api\Controller\Keys;
 use Crv\Api\Http\ApiError;
@@ -48,6 +49,7 @@ final class App
         $app = AppFactory::create();
         $catalog = new Catalog($db);
         $keys = new Keys($db, $mailer);
+        $curators = new Curators($db);
         $read = new RequireKey($db, 'read');
         $build = new Build($db);
         $buildKey = new RequireKey($db, 'build');
@@ -58,7 +60,7 @@ final class App
         $identifiers = new PersonIdentifiers($db);
         $audioKey = new RequireKey($db, 'audio');
 
-        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $read, $build, $buildKey, $images, $writeKey, $audio, $audioKey, $portraits, $identifiers, $rootDir) {
+        $app->group('/v1', function (RouteCollectorProxy $v1) use ($catalog, $keys, $curators, $read, $build, $buildKey, $images, $writeKey, $audio, $audioKey, $portraits, $identifiers, $rootDir) {
             $v1->get('/health', fn (Request $req, Response $res) => Respond::data($res, [
                 'status' => 'ok',
                 'version' => 'v1',
@@ -71,6 +73,7 @@ final class App
 
             $v1->post('/keys', [$keys, 'request']);
             $v1->get('/keys/verify', [$keys, 'verify']);
+            $v1->post('/curators', [$curators, 'apply']);
 
             $v1->group('', function (RouteCollectorProxy $r) use ($catalog, $portraits) {
                 $r->get('/key', [$catalog, 'key']);

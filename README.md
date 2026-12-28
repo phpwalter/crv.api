@@ -40,6 +40,7 @@ Full description: `GET /v1/openapi.json` (OpenAPI 3.1, also in `docs/`).
 |---|---|
 | `GET /v1/health` | status (no key) |
 | `POST /v1/keys`, `GET /v1/keys/verify` | self-service keys (no key) |
+| `POST /v1/curators` | the site's "Help curate this show" form (no key); stored in `crv.curator_application` |
 | `GET /v1/key` | your key's scopes and remaining limits |
 | `GET /v1/genres`, `/v1/genres/{slug}` | genres; one genre with its shows |
 | `GET /v1/shows?genre=&limit=&offset=` | show summaries |
