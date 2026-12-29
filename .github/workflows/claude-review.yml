@@ -115,7 +115,8 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if ! jq -e '(.problems | type == "array") and (.flags | type == "array")' <<< "$RESULT" > /dev/null; then
-            echo "::error::Claude did not finish its review, so this does not pass. Re-run this job. If it keeps failing, the subscription may be at its usage limit or the token may have expired."
+            why=$(jq -rs 'flatten | map(select(.type == "result" and .is_error)) | last | .result // empty' "$RUNNER_TEMP/claude-execution-output.json" 2> /dev/null | tr '\r\n' '  ' | cut -c1-300 || true)
+            echo "::error::Claude did not finish its review, so this does not pass. ${why:-No reason was given.} Re-run this job once that is fixed."
             exit 1
           fi
           jq -r --arg sha "$SHA" '
