@@ -210,6 +210,23 @@ final class ApiTest extends TestCase
         self::assertSame(429, $this->post('/v1/curators', $form)->getStatusCode());
     }
 
+    public function testCountingAPlay(): void
+    {
+        $slug = self::body($this->get('/v1/shows?limit=1', $this->key()))['data'][0]['slug'];
+        $id = self::body($this->get("/v1/shows/{$slug}/episodes?limit=1", $this->key()))['data'][0]['episode_id'];
+        $audio = $this->key(['audio']);
+        $send = fn (string $path, string $key) => $this->app->handle((new ServerRequestFactory())
+            ->createServerRequest('POST', 'http://localhost' . $path)->withHeader('X-API-Key', $key));
+
+        $res = $send("/v1/episodes/{$id}/plays", $audio);
+        self::assertSame(204, $res->getStatusCode());
+        self::assertSame('', (string) $res->getBody());
+        self::assertFalse($res->hasHeader('Set-Cookie'));
+        self::assertSame(403, $send("/v1/episodes/{$id}/plays", $this->key(['read']))->getStatusCode());
+        self::assertSame(404, $send('/v1/episodes/999999999/plays', $audio)->getStatusCode());
+        self::assertSame(400, $send('/v1/episodes/abc/plays', $audio)->getStatusCode());
+    }
+
     // ---- catalogue ------------------------------------------------------------
 
     public function testGenres(): void

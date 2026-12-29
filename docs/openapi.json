@@ -1721,10 +1721,49 @@
         }
       }
     },
+    "/episodes/{id}/plays": {
+      "post": {
+        "summary": "Count a play",
+        "description": "Needs the audio scope. Adds one play to the episode's total for today. The site's player sends it once per page visit, after 60 seconds heard. No body; nothing about the visitor is stored.",
+        "tags": [
+          "Audio"
+        ],
+        "responses": {
+          "204": {
+            "description": "Counted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/shows/{slug}/plays": {
       "get": {
         "summary": "A show's play counts",
-        "description": "Lifetime plays, completions and listeners for every active episode, with the rank within the show and on the whole site (only episodes with 25 or more plays are ranked); ranked episodes first. meta: plays (show total), site_rank (the show's rank among all shows), site_ranked_shows, site_ranked_episodes, and sample (true while the numbers are test data).",
+        "description": "Lifetime plays for every active episode, with the rank within the show and on the whole site (only episodes with 25 or more plays are ranked); ranked episodes first. meta: plays (show total), site_rank (the show's rank among all shows), site_ranked_shows, site_ranked_episodes, and sample (true while the numbers are test data).",
         "tags": [
           "Catalog"
         ],

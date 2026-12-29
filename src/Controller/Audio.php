@@ -46,4 +46,20 @@ final class Audio
             'source' => $row['source_name'],
         ])->withHeader('Cache-Control', 'private, max-age=300');
     }
+
+    /**
+     * POST /v1/episodes/{id}/plays : adds one play to the episode's total for today. The player sends it once
+     * per page visit, after 60 seconds heard. Nothing about the visitor is read or stored.
+     */
+    public function played(Request $req, Response $res, array $args): Response
+    {
+        $raw = (string) $args['id'];
+        if (!preg_match('/^[1-9]\d{0,17}$/', $raw)) {
+            throw ApiError::badRequest("\"{$raw}\" is not a valid id");
+        }
+        if (!$this->db->value('api.record_play', [(int) $raw])) {
+            throw ApiError::notFound("Episode {$raw}");
+        }
+        return $res->withStatus(204);
+    }
 }

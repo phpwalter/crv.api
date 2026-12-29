@@ -311,8 +311,6 @@ final class Catalog
                 'number' => $r['episode_number'] === null ? null : (int) $r['episode_number'],
                 'title' => $r['title'],
                 'plays' => (int) $r['plays'],
-                'completes' => (int) $r['completes'],
-                'listeners' => (int) $r['listeners'],
                 'rank' => $r['show_rank'] === null ? null : (int) $r['show_rank'],
                 'site_rank' => $r['site_rank'] === null ? null : (int) $r['site_rank'],
             ];

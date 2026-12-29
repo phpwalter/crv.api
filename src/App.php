@@ -108,6 +108,7 @@ final class App
 
             $v1->post('/episodes/{id}/images', [$images, 'upload'])->add($writeKey);
             $v1->get('/episodes/{id}/audio', [$audio, 'episode'])->add($audioKey);
+            $v1->post('/episodes/{id}/plays', [$audio, 'played'])->add($audioKey);
             $v1->post('/characters/{id}/portrait', [$portraits, 'upload'])->add($writeKey);
             $v1->put('/people/{slug}/identifiers/{source}', [$identifiers, 'set'])->add($writeKey);
         });
