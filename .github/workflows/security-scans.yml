@@ -1,0 +1,85 @@
+# Semgrep, Gitleaks and Trivy on every push to a pull request.
+# Each one fails only on problems the pull request adds. HEAD is GitHub's merge
+# of the pull request into its base branch, so HEAD^1 is the base.
+# The tools are pinned, and downloads are checked against their SHA-256.
+name: Security scans
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scans-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: pipx install semgrep==1.190.0
+      - name: Scan
+        run: semgrep scan --config p/default --metrics=off --error --baseline-commit "$(git rev-parse HEAD^1)"
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c
+          mkdir bin && tar -xzf gitleaks.tar.gz -C bin gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Scan
+        run: gitleaks git --redact --verbose --no-banner --log-opts="HEAD^1..HEAD" .
+
+  trivy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz" | sha256sum -c
+          mkdir bin && tar -xzf trivy.tar.gz -C bin trivy
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Scan
+        run: |
+          scan() {
+            trivy fs --quiet --scanners vuln,misconfig --severity HIGH,CRITICAL --format json --output "$2.json" "$1"
+            jq -r '.Results[]? | .Target as $t
+              | (.Vulnerabilities[]? | "\($t): \(.PkgName) \(.VulnerabilityID) \(.Title)"),
+                (.Misconfigurations[]? | "\($t): \(.ID) \(.Title)")' "$2.json" | sort -u > "$2.txt"
+          }
+          git worktree add --quiet "$RUNNER_TEMP/base" HEAD^1
+          scan "$RUNNER_TEMP/base" "$RUNNER_TEMP/before"
+          scan . "$RUNNER_TEMP/after"
+          echo "All high and critical findings:"
+          cat "$RUNNER_TEMP/after.txt"
+          new=$(comm -13 "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt")
+          if [ -n "$new" ]; then
+            echo "::error::This pull request adds high or critical findings:"
+            echo "$new"
+            exit 1
+          fi
