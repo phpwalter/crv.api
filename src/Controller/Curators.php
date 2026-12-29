@@ -36,8 +36,9 @@ final class Curators
         }
         // People never see this field; programs that fill in every field do.
         if (($body['website'] ?? '') === '') {
+            $adult = in_array($body['adult'] ?? null, [true, 'yes'], true);
             $helps = array_values(array_intersect(self::HELPS_WITH, (array) ($body['helps_with'] ?? [])));
-            $this->db->row('api.apply_curator', [$in['name'], $in['email'], $in['shows'], Database::toPgArray($helps), $in['about']]);
+            $this->db->row('api.apply_curator', [$in['name'], $in['email'], $in['shows'], Database::toPgArray($helps), $in['about'], $adult ? 'true' : 'false']);
         }
         return Respond::data($res, ['message' => 'Application received.'], 201);
     }

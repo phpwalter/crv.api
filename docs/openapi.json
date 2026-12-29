@@ -107,7 +107,8 @@
                 "required": [
                   "name",
                   "email",
-                  "shows"
+                  "shows",
+                  "adult"
                 ],
                 "properties": {
                   "name": {
@@ -137,6 +138,10 @@
                   "about": {
                     "type": "string",
                     "maxLength": 3000
+                  },
+                  "adult": {
+                    "const": "yes",
+                    "description": "The person confirms being 18 or older."
                   }
                 }
               }

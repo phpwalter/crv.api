@@ -196,9 +196,11 @@ final class ApiTest extends TestCase
 
     public function testCuratorApplication(): void
     {
-        $form = ['name' => 'A Fan', 'email' => 'Fan@example.com', 'shows' => 'The Goon Show', 'helps_with' => ['facts', 'nonsense'], 'about' => 'I have the scripts.'];
+        $form = ['name' => 'A Fan', 'email' => 'Fan@example.com', 'shows' => 'The Goon Show', 'helps_with' => ['facts', 'nonsense'], 'about' => 'I have the scripts.', 'adult' => 'yes'];
         self::assertSame(400, $this->post('/v1/curators', ['email' => 'nope'] + $form)->getStatusCode());
         self::assertSame(400, $this->post('/v1/curators', ['shows' => ' '] + $form)->getStatusCode());
+        self::assertSame(400, $this->post('/v1/curators', array_diff_key($form, ['adult' => 1]))->getStatusCode());
+        self::assertSame(400, $this->post('/v1/curators', ['adult' => 'no'] + $form)->getStatusCode());
         self::assertSame(400, $this->post('/v1/curators', ['about' => str_repeat('x', 3001)] + $form)->getStatusCode());
         // a filled hidden field is answered like any other but not stored, so it doesn't count toward the limit
         self::assertSame(201, $this->post('/v1/curators', ['website' => 'http://spam.example'] + $form)->getStatusCode());
