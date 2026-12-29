@@ -84,6 +84,7 @@ src/Middleware/         RequireKey (scopes, rate limits), Cors
 src/Controller/         Catalog (read), Keys (self-service)
 src/Mail/               mailers (file for development)
 bin/keys.php            key administration
+bin/delete-old-applications.php   daily job: deletes curator applications after 3 months (needs V0118)
 docs/openapi.json       API description
 tests/                  end-to-end tests
 ```
