@@ -212,6 +212,9 @@ final class ApiTest extends TestCase
 
     public function testCuratorApplicationsPerVisitor(): void
     {
+        if (!apcu_enabled()) {
+            self::markTestSkipped('Needs APCu on the command line: apc.enable_cli=1');
+        }
         $send = fn (int $n, string $ip, array $change = []) => $this->post('/v1/curators',
             $change + ['name' => 'A Fan', 'email' => "fan{$n}@example.com", 'shows' => 'The Goon Show', 'adult' => 'yes'], $ip);
         // a refused form doesn't use up the limit
