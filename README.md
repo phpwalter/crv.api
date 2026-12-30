@@ -40,6 +40,7 @@ Full description: `GET /v1/openapi.json` (OpenAPI 3.1, also in `docs/`).
 |---|---|
 | `GET /v1/health` | status (no key) |
 | `POST /v1/keys`, `GET /v1/keys/verify` | self-service keys (no key) |
+| `POST /v1/curators` | the site's "Help curate this show" form (no key); stored in `crv.curator_application`. Limits per day: 3 per e-mail, 5 per visitor, 200 in all |
 | `GET /v1/key` | your key's scopes and remaining limits |
 | `GET /v1/genres`, `/v1/genres/{slug}` | genres; one genre with its shows |
 | `GET /v1/shows?genre=&limit=&offset=` | show summaries |
@@ -71,7 +72,9 @@ composer serve              # http://localhost:8081/v1/health (uploads up to 26 
 composer test               # runs against the local crv database; every test is rolled back
 ```
 
-Requires crv.db migrations through `V0007__generator_reads.sql`.
+Requires crv.db migrations through `V0007__generator_reads.sql`; the curator form also needs its own (`api.apply_curator`, `api.delete_old_applications`).
+
+The limit per visitor is counted in memory, so PHP needs the APCu extension, switched on. Behind a proxy, the web server must put the visitor's address in `REMOTE_ADDR`, or all visitors share one count.
 
 ## Layout
 
@@ -83,6 +86,7 @@ src/Middleware/         RequireKey (scopes, rate limits), Cors
 src/Controller/         Catalog (read), Keys (self-service)
 src/Mail/               mailers (file for development)
 bin/keys.php            key administration
+bin/delete-old-applications.php   daily job: deletes curator applications after 3 months (needs `api.delete_old_applications`)
 docs/openapi.json       API description
 tests/                  end-to-end tests
 ```
