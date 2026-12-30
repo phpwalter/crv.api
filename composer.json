@@ -5,6 +5,7 @@
     "license": "proprietary",
     "require": {
         "php": ">=8.3",
+        "ext-apcu": "*",
         "ext-pdo": "*",
         "ext-pdo_pgsql": "*",
         "slim/slim": "^4.14",

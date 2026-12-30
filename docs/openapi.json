@@ -97,7 +97,7 @@
           "Curators"
         ],
         "security": [],
-        "description": "Stores an application from the site's form. Limits: 3 per e-mail and 200 in all per day.",
+        "description": "Stores an application from the site's form. Limits per day: 3 per e-mail, 5 per visitor and 200 in all.",
         "requestBody": {
           "required": true,
           "content": {

@@ -68,9 +68,9 @@ final class ApiTest extends TestCase
         return $this->app->handle($req);
     }
 
-    private function post(string $path, array $body): ResponseInterface
+    private function post(string $path, array $body, string $ip = '127.0.0.9'): ResponseInterface
     {
-        $req = (new ServerRequestFactory())->createServerRequest('POST', 'http://localhost' . $path, ['REMOTE_ADDR' => '127.0.0.9'])
+        $req = (new ServerRequestFactory())->createServerRequest('POST', 'http://localhost' . $path, ['REMOTE_ADDR' => $ip])
             ->withHeader('Content-Type', 'application/json')
             ->withBody((new StreamFactory())->createStream(json_encode($body)));
         return $this->app->handle($req);
@@ -208,6 +208,32 @@ final class ApiTest extends TestCase
             self::assertSame(201, $this->post('/v1/curators', $form)->getStatusCode());
         }
         self::assertSame(429, $this->post('/v1/curators', $form)->getStatusCode());
+    }
+
+    public function testCuratorApplicationsPerVisitor(): void
+    {
+        $send = fn (int $n, string $ip, array $change = []) => $this->post('/v1/curators',
+            $change + ['name' => 'A Fan', 'email' => "fan{$n}@example.com", 'shows' => 'The Goon Show', 'adult' => 'yes'], $ip);
+        // a refused form doesn't use up the limit
+        for ($i = 0; $i < 6; $i++) {
+            self::assertSame(400, $send($i, '192.0.2.1', ['adult' => 'no'])->getStatusCode());
+        }
+        // a new e-mail address each time gets past the limit per e-mail, but not this one
+        for ($i = 0; $i < 5; $i++) {
+            self::assertSame(201, $send($i, '192.0.2.1')->getStatusCode());
+        }
+        $res = $send(5, '192.0.2.1');
+        self::assertSame(429, $res->getStatusCode());
+        self::assertGreaterThan(0, (int) $res->getHeaderLine('Retry-After'));
+        self::assertSame(429, $send(5, '::ffff:192.0.2.1')->getStatusCode(), 'the same address written as IPv6');
+        self::assertSame(201, $send(5, '192.0.2.2')->getStatusCode(), 'someone else');
+
+        // one IPv6 connection has a whole /64 of addresses
+        for ($i = 0; $i < 5; $i++) {
+            self::assertSame(201, $send(10 + $i, "2001:db8:0:1::{$i}")->getStatusCode());
+        }
+        self::assertSame(429, $send(15, '2001:db8:0:1:ffff::9')->getStatusCode());
+        self::assertSame(201, $send(15, '2001:db8:0:2::1')->getStatusCode());
     }
 
     // ---- catalogue ------------------------------------------------------------

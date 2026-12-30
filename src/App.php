@@ -31,6 +31,7 @@ use Throwable;
  *
  *   no key   GET  /v1/health, /v1/openapi.json
  *            POST /v1/keys, GET /v1/keys/verify
+ *            POST /v1/curators                  the site's form
  *   read     GET  /v1/key                        the caller's own key and limits
  *            GET  /v1/genres, /v1/genres/{slug}
  *            GET  /v1/shows, /v1/shows/{slug}, /v1/shows/{slug}/episodes, /v1/shows/{slug}/characters,
