@@ -428,6 +428,9 @@ final class Catalog
             'description' => $s['description'],
             'first_aired' => $s['first_aired'] === null ? null : ['date' => $s['first_aired'], 'precision' => $s['first_aired_precision']],
             'last_aired' => $s['last_aired'] === null ? null : ['date' => $s['last_aired'], 'precision' => $s['last_aired_precision']],
+            // Only where the original run differs from the dates above; database V0140 adds these columns.
+            'original_first_aired' => isset($s['original_first_aired']) ? ['date' => $s['original_first_aired'], 'precision' => $s['original_first_aired_precision']] : null,
+            'original_last_aired' => isset($s['original_last_aired']) ? ['date' => $s['original_last_aired'], 'precision' => $s['original_last_aired_precision']] : null,
             'episodes' => [
                 'produced' => $s['episodes_produced'],
                 'logged' => $s['episodes_logged'] ?? 0,

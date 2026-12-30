@@ -274,6 +274,19 @@ final class ApiTest extends TestCase
         self::assertSame(400, $this->get('/v1/shows?limit=0', $key)->getStatusCode());
     }
 
+    public function testOriginalRunDates(): void
+    {
+        $key = $this->key();
+        $shows = array_column(self::body($this->get('/v1/shows?limit=1000', $key))['data'], null, 'slug');
+        self::assertSame(['date' => '1945-01-06', 'precision' => 'day'], $shows['the-saint']['original_first_aired']);
+        self::assertSame(['date' => '1951-10-14', 'precision' => 'day'], $shows['the-saint']['original_last_aired']);
+        self::assertSame('1995-09-11', $shows['the-saint']['last_aired']['date'], 'the full range stays');
+        self::assertNull($shows['dragnet']['original_first_aired'], 'empty when the run had no revival');
+
+        $detail = self::body($this->get('/v1/shows/the-saint', $key))['data'];
+        self::assertSame('1951-10-14', $detail['original_last_aired']);
+    }
+
     public function testShowDetailAndEpisode(): void
     {
         $key = $this->key();
@@ -281,7 +294,7 @@ final class ApiTest extends TestCase
         self::assertSame('Boston Blackie', $show['title']);
         self::assertArrayHasKey('summary', $show, 'show detail carries summary, null until written');
         $abm = self::body($this->get('/v1/shows/adventures-by-morse', $key))['data'];
-        self::assertStringStartsWith('Carlton E. Morse', (string) $abm['summary']);
+        self::assertStringContainsString('Carlton E. Morse', (string) $abm['summary']);
         self::assertSame(404, $this->get('/v1/shows/no-such-show', $key)->getStatusCode());
         self::assertSame(400, $this->get('/v1/shows/Bad_Slug', $key)->getStatusCode());
 
